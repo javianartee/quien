@@ -1,0 +1,24 @@
+.editor { font-size: 18px; }
+.editor > header, .editor > main { max-width: 860px; margin: 0 auto; padding: 24px 20px; display: grid; gap: 16px; }
+.editor > main { padding-top: 0; }
+.herramientas { display: flex; flex-wrap: wrap; gap: 10px; }
+.herramientas .boton { min-height: 52px; font-size: 19px; flex: 0 1 auto; width: auto; }
+#aviso:empty, #decision:empty, #problemas:empty { display: none; }
+#aviso { font-weight: 700; }
+#decision { display: grid; gap: 12px; padding: 16px; background: var(--lila); border-radius: 10px; }
+.filtros { display: grid; gap: 8px; }
+.editor input:not([type=file], [type=checkbox]), .editor select { width: 100%; min-height: 48px; padding: 8px 12px; border: 2px solid var(--berenjena); border-radius: 8px; background: var(--blanco); color: inherit; font: inherit; font-size: 18px; }
+.casilla { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+.casilla input { width: 24px; height: 24px; accent-color: var(--berenjena); flex: none; }
+.lista .revisar { color: var(--fallo); font-weight: 700; }
+dialog { width: min(640px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 22px; border: 0; border-radius: 14px; color: inherit; overflow: auto; }
+dialog::backdrop { background: rgb(53 27 66 / .6); }
+#campos { display: grid; gap: 14px; }
+#campos .campo { display: grid; gap: 4px; }
+#campos label { font-weight: 700; }
+#campos small { font-size: 16px; color: var(--berenjena-media); }
+#campos details { border-top: 2px solid var(--lila); padding-top: 10px; }
+#campos summary { min-height: 44px; font-weight: 700; cursor: pointer; }
+#campos details .campo { margin-bottom: 12px; }
+#problemas ul { display: grid; gap: 4px; color: var(--fallo); font-weight: 700; }
+.pie { position: sticky; bottom: -22px; padding: 12px 0; background: var(--blanco); }
