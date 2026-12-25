@@ -6,7 +6,7 @@ Contiene información de Open Food Facts (https://openfoodfacts.org), disponible
 Los contenidos individuales están bajo la Database Contents License: https://opendatacommons.org/licenses/dbcl/1-0/
 
 - La web consulta cada producto en el momento, cita la fuente en su ficha y enlaza a su página en Open Food Facts.
-- No usa las fotos de los productos, que tienen otra licencia (CC BY-SA).
+- Las fotos de los productos se muestran desde los servidores de Open Food Facts, sin copiarlas, y citan su licencia: Creative Commons Atribución-CompartirIgual (CC BY-SA).
 - La tabla `marcas.csv` es independiente. No copies en ella datos de Open Food Facts: una base de datos derivada debe publicarse bajo la misma licencia.
 
 ## Lector de códigos: zxing-wasm (zxing.js y zxing.wasm)

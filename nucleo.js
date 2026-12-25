@@ -123,13 +123,24 @@ export function enlaceSeguro(texto) {
   } catch { return ""; }
 }
 
+export function enlaceWikipedia(texto) {
+  const u = enlaceSeguro(texto);
+  return u && /^https:\/\/([a-z-]+\.)?wikipedia\.org$/.test(new URL(u).origin) ? u : "";
+}
+
 // ---------- Tabla y CSV ----------
 
 export const COLUMNAS = [
   "marca", "grupo", "pais_sede", "fabricante", "estado", "fuente", "fecha",
-  // Opcionales: solo si la sede o el fabricante tienen otro estado, fuente o fecha.
+  // Opcionales. Lugar de fabricación, y datos con otro estado, fuente o fecha.
+  "fabricado_en",
   "sede_estado", "sede_fuente", "sede_fecha",
   "fabricante_estado", "fabricante_fuente", "fabricante_fecha",
+  "fabricado_estado", "fabricado_fuente", "fabricado_fecha",
+  // Opcionales: quién dirige la empresa y con qué cargo.
+  "directivo", "directivo_cargo", "directivo_estado", "directivo_fuente", "directivo_fecha",
+  // Opcional: artículo de Wikipedia sobre la empresa.
+  "wikipedia",
 ];
 export const OBLIGATORIAS = COLUMNAS.slice(0, 7);
 
@@ -194,8 +205,8 @@ export function leerCSV(texto) {
 // Unifica fechas y estados cuando se entienden; si no, los deja como estaban.
 export function ordenarFila(fila) {
   const f = { ...fila };
-  for (const c of ["fecha", "sede_fecha", "fabricante_fecha"]) f[c] = leerFecha(f[c]) || f[c];
-  for (const c of ["estado", "sede_estado", "fabricante_estado"]) f[c] = ESTADOS[leerEstado(f[c])] ?? f[c];
+  for (const c of ["fecha", "sede_fecha", "fabricante_fecha", "fabricado_fecha", "directivo_fecha"]) f[c] = leerFecha(f[c]) || f[c];
+  for (const c of ["estado", "sede_estado", "fabricante_estado", "fabricado_estado", "directivo_estado"]) f[c] = ESTADOS[leerEstado(f[c])] ?? f[c];
   return f;
 }
 
@@ -212,6 +223,8 @@ const CAMPOS = {
   grupo: { valor: "grupo", prefijo: "" },
   sede: { valor: "pais_sede", prefijo: "sede_" },
   fabricante: { valor: "fabricante", prefijo: "fabricante_" },
+  fabricado: { valor: "fabricado_en", prefijo: "fabricado_" },
+  directivo: { valor: "directivo", prefijo: "directivo_" },
 };
 
 // Regla central: solo se enseña un valor si está "Confirmado" y tiene fuente y fecha.
@@ -220,18 +233,53 @@ export function dato(fila, campo) {
   const propio = prefijo ? leerEstado(fila[prefijo + "estado"]) : "";
   const estadoFila = leerEstado(fila.estado) || "no_encontrado";
   const valor = (fila[columna] ?? "").trim();
-  const fuente = enlaceSeguro((prefijo && fila[prefijo + "fuente"]) || fila.fuente);
+  let fuente = enlaceSeguro((prefijo && fila[prefijo + "fuente"]) || fila.fuente);
   const fecha = leerFecha((prefijo && fila[prefijo + "fecha"]) || fila.fecha);
   let estado = propio || estadoFila;
   if (estado === "confirmado" && !(valor && fuente && fecha)) estado = "no_encontrado";
   // Si el dato va vacío y nadie ha dicho que la empresa lo oculte, no lo afirmamos.
   if (campo !== "grupo" && !propio && !valor && estado === "no_publica") estado = "no_encontrado";
+  // Si no se ha encontrado, la fuente general de la fila no respalda este dato.
+  if (estado === "no_encontrado" && campo !== "grupo" && !fila[prefijo + "fuente"]) fuente = "";
   return {
     estado,
     valor: estado === "confirmado" ? valor : "",
     fuente,
     fecha,
   };
+}
+
+// ---------- Supermercados ----------
+
+// supermercados.csv lleva una línea por dato: supermercado, dato, valor, detalle, estado, fuente, fecha.
+export function leerSupermercados(texto) {
+  const [cabecera, ...resto] = celdas(texto.replace(/^\uFEFF/, "").trimStart());
+  const nombres = (cabecera ?? []).map((x) => normalizar(x).replace(/ /g, "_"));
+  const faltan = ["supermercado", "dato", "valor", "detalle", "estado", "fuente", "fecha"].filter((c) => !nombres.includes(c));
+  if (faltan.length) return { lista: [], error: `Faltan estas columnas: ${faltan.join(", ")}.` };
+  const mapa = new Map();
+  for (const valores of resto) {
+    const f = Object.fromEntries(nombres.map((c, i) => [c, (valores[i] ?? "").trim()]));
+    if (!clave(f.supermercado) || !f.dato) continue;
+    if (!mapa.has(clave(f.supermercado))) mapa.set(clave(f.supermercado), { nombre: f.supermercado, datos: {} });
+    const fuente = enlaceSeguro(f.fuente), fecha = leerFecha(f.fecha);
+    let estado = leerEstado(f.estado) || "no_encontrado";
+    // La misma regla que en las marcas: sin fuente y fecha, no se enseña.
+    if (estado === "confirmado" && !(f.valor && fuente && fecha)) estado = "no_encontrado";
+    const visible = estado === "confirmado";
+    mapa.get(clave(f.supermercado)).datos[normalizar(f.dato).replace(/ /g, "_")] =
+      { estado, valor: visible ? f.valor : "", detalle: visible ? f.detalle : "", fuente, fecha };
+  }
+  return { lista: [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es")), error: "" };
+}
+export const separarLista = (d) => (d?.valor ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+
+// Encuentra un supermercado por su nombre, por el de su empresa o por el de otra de sus cadenas (Caprabo, Supercor…).
+export function buscarSupermercados(consulta, lista) {
+  const filas = lista.flatMap((s) => [s.nombre, s.datos.grupo?.valor, ...separarLista(s.datos.ensenas)].map((marca) => ({ marca, s })));
+  const hallados = buscarMarcas(consulta, filas, 50);
+  const mejores = hallados.some((x) => !x.aproximado) ? hallados.filter((x) => !x.aproximado) : hallados;
+  return [...new Set(mejores.map((x) => x.fila.s))];
 }
 
 // Problemas de una fila, para el editor.
@@ -259,6 +307,10 @@ export function revisarFila(fila, todas = []) {
   revisar("el grupo", "grupo", "");
   revisar("la sede", "pais_sede", "sede_");
   revisar("el fabricante", "fabricante", "fabricante_");
+  revisar("el lugar de fabricación", "fabricado_en", "fabricado_");
+  revisar("quién dirige la empresa", "directivo", "directivo_");
+  if (fila.directivo_cargo && !fila.directivo) p.push("Has escrito un cargo, pero falta el nombre de la persona.");
+  if (fila.wikipedia && !enlaceWikipedia(fila.wikipedia)) p.push("El enlace de Wikipedia no es válido.");
   return [...new Set(p.map((t) => t.replace(/\bde el /g, "del ")))];
 }
 
@@ -273,6 +325,32 @@ export function cruzarMarcas(marcas, filas) {
   return marcas.map((nombre) => ({ nombre, fila: filas.find((f) => clave(f.marca) === clave(nombre)) ?? null }));
 }
 
+const listaTexto = (v) => (Array.isArray(v) ? v : String(v ?? "").split(",")).map((x) => String(x).trim()).filter(Boolean).join(", ");
+
+// El óvalo sanitario del envase (por ejemplo "ES 10.1234/M CE") identifica la planta
+// que elaboró o envasó el producto, y empieza por el país que la autorizó.
+// No tiene nada que ver con los primeros números del código de barras.
+export function plantasRegistradas(valor) {
+  const vistas = new Map();
+  for (const texto of listaTexto(valor).split(", ")) {
+    const m = texto.toUpperCase().match(/^([A-Z]{2})[\s.-]*(?=.*\d).+?[\s.-](?:CE|EC|EG|EU|UE)$/);
+    if (!m) continue;
+    const region = m[1] === "EL" ? "GR" : m[1] === "UK" ? "GB" : m[1];
+    let pais = "";
+    try { pais = new Intl.DisplayNames(["es"], { type: "region", fallback: "none" }).of(region) ?? ""; } catch { /* sin nombre */ }
+    if (pais) vistas.set(texto.toUpperCase(), { codigo: texto.toUpperCase(), pais });
+  }
+  return [...vistas.values()];
+}
+
+// Foto de la parte delantera, preferiblemente la del envase español.
+function fotoFrontal(p) {
+  const frente = p.selected_images?.front ?? {};
+  const elegir = (porIdioma) => porIdioma?.es ?? Object.values(porIdioma ?? {})[0];
+  const url = enlaceSeguro(elegir(frente.small) ?? elegir(frente.display) ?? p.image_front_small_url);
+  return url && /^https:\/\/[a-z]+\.openfoodfacts\.org$/.test(new URL(url).origin) ? url : "";
+}
+
 // Traduce la respuesta de la API. Admite el formato v3 y el antiguo v2.
 export function leerRespuestaOFF(httpStatus, json) {
   const fallo = json?.status === 0 || json?.status === "failure";
@@ -284,6 +362,9 @@ export function leerRespuestaOFF(httpStatus, json) {
     tipo: "encontrado",
     producto: (p.product_name_es || p.product_name || "").trim(),
     marcas: separarMarcas(Array.isArray(p.brands) ? p.brands.join(",") : p.brands),
+    fabricado: listaTexto(p.manufacturing_places),
+    plantas: plantasRegistradas(p.emb_codes),
+    foto: fotoFrontal(p),
     editado: p.last_modified_t ? new Date(p.last_modified_t * 1000).toISOString().slice(0, 10) : "",
   };
 }

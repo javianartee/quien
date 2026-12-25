@@ -9,5 +9,5 @@ export default {
 
   // Pon false cuando tengas tus propias marcas: oculta las 5 marcas de EJEMPLO
   // y los códigos de barras de prueba.
-  mostrarEjemplos: true,
+  mostrarEjemplos: false,
 };

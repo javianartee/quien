@@ -22,15 +22,15 @@ En GitHub, abre `config.js`, pulsa el lápiz y escribe tu correo entre las comil
 
 ## Probarla
 
-Abre `https://tu-usuario.github.io/quien/pruebas.html` en el ordenador. Tiene un botón que comprueba la conexión con Open Food Facts y seis códigos para escanear con el móvil.
+Abre `https://tu-usuario.github.io/quien/pruebas.html` en el ordenador. Tiene un botón que comprueba la conexión con Open Food Facts y, si activas los ejemplos en `config.js`, seis códigos para escanear con el móvil.
 
 | Caso | Cómo probarlo | Qué debe pasar |
 |---|---|---|
-| Producto encontrado | Escanea «Marca con todos los datos» | Brumeña → Grupo Ficticio Alfa → Sede en Portugal |
-| Marca desconocida | Escanea cualquier producto de tu cocina | Producto y marca, y el botón «Solicitar esta marca» |
-| Código inexistente | Escanea «Código inexistente» | «No encontramos este código» |
+| Producto encontrado | Escanea un producto Hacendado | Hacendado → Mercadona → Sede en España |
+| Marca desconocida | Escanea un producto de una marca que no esté en tu tabla | Producto y marca, y el botón «Solicitar esta marca» |
+| Código inexistente | Escribe a mano 2973184062752 | «No encontramos este código» |
 | Cámara denegada | En una ventana de incógnito, no des permiso | «La cámara está bloqueada», con la opción de escribir el código o hacer una foto |
-| Sin conexión | Abre la web, activa el modo avión y busca «brumena» | Encuentra Brumeña. Un código real avisa de que no hay conexión |
+| Sin conexión | Abre la web, activa el modo avión y busca «nescafe» | Encuentra Nescafé. Un código real avisa de que no hay conexión |
 
 Si Open Food Facts no tiene un producto de tu cocina, verás «No encontramos este código». Prueba con otro.
 
@@ -52,14 +52,31 @@ Cualquiera puede abrir el editor, pero nadie puede cambiar tu web desde él: par
 - **fuente**: enlace completo, con `https://`.
 - **fecha**: `2026-12-22` o `22/12/2026`.
 
-El estado, la fuente y la fecha valen para toda la fila. Si la sede o el fabricante tienen otros, usa las columnas opcionales: `sede_estado`, `sede_fuente`, `sede_fecha`, `fabricante_estado`, `fabricante_fuente` y `fabricante_fecha`.
+El estado, la fuente y la fecha valen para toda la fila. Si algún dato tiene otros, usa las columnas opcionales: `sede_estado`, `sede_fuente` y `sede_fecha`, y las mismas con `fabricante_`, `fabricado_` o `directivo_`.
+
+`fabricado_en` es opcional: el lugar donde se fabrica la marca, si una fuente lo dice. Si Open Food Facts sabe dónde se fabricó el producto escaneado, la ficha muestra ese dato antes que el de la tabla.
+
+`directivo` y `directivo_cargo` son opcionales: quién dirige la empresa y su cargo. Estos cargos cambian a menudo, así que revísalos cada pocos meses. En el editor, al cambiarlos en una marca se cambian en todas las del mismo grupo.
+
+`wikipedia` es opcional: el artículo sobre la empresa. Si está vacío, la ficha enlaza a la búsqueda en Wikipedia.
 
 La web solo muestra un dato si está Confirmado y tiene fuente y fecha. Si falta algo, dice «No lo hemos encontrado».
 
+## Cambiar los supermercados
+
+Están en `supermercados.csv`, que se abre con Excel. Lleva una línea por dato, con estas columnas: `supermercado`, `dato`, `valor`, `detalle`, `estado`, `fuente` y `fecha`.
+
+- **dato** puede ser `grupo`, `propietario`, `sede`, `directivo`, `directivo_grupo`, `tiendas`, `marcas` o `ensenas` (otras cadenas suyas).
+- En `marcas` y `ensenas`, separa los nombres con comas. Si una marca propia está también en `marcas.csv`, la ficha enlaza con ella.
+- `zona` es opcional: agrupa las cadenas de un mismo lugar, por ejemplo Andalucía.
+- Para añadir un supermercado, copia las líneas de otro y cambia los datos.
+
+Guárdalo como CSV con el mismo nombre y súbelo a GitHub. Aquí también se muestra solo lo Confirmado con fuente y fecha.
+
 ## Antes de abrirla al público
 
-1. En el editor, pulsa **Borrar las marcas de EJEMPLO** y sube la tabla.
-2. En `config.js`, cambia `mostrarEjemplos: true` por `mostrarEjemplos: false`.
+1. Revisa las marcas reales de la tabla y abre sus fuentes.
+2. Comprueba que `config.js` tiene tu correo y `mostrarEjemplos: false`. Las 5 marcas de EJEMPLO siguen en la tabla, pero ocultas.
 
 ## Límites
 

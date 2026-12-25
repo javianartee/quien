@@ -51,17 +51,21 @@ const AYUDA = {
   marca: ["Marca", "Tal como aparece en el envase."],
   grupo: ["Grupo", "Empresa propietaria. Déjalo vacío si no está confirmado."],
   pais_sede: ["País de la sede", "Por ejemplo: España."],
+  fabricado_en: ["Dónde se fabrica", "Solo si lo dice una fuente. Por ejemplo: España (Burgos)."],
   fabricante: ["Fabricante", "Vacío si no se conoce o cambia según el producto."],
+  directivo: ["Quién dirige la empresa (opcional)", "Nombre y apellidos."],
+  directivo_cargo: ["Su cargo", "Por ejemplo: Consejera delegada."],
+  wikipedia: ["Artículo de Wikipedia (opcional)", "Sobre la empresa. Empieza por https://es.wikipedia.org/"],
   estado: ["Estado", ""], fuente: ["Enlace a la fuente", "La página donde lo has comprobado. Empieza por https://"], fecha: ["Fecha de comprobación", ""],
 };
 function campo(columna, valor) {
-  const base = columna.replace(/^(sede|fabricante)_/, "");
+  const base = columna.replace(/^(sede|fabricante|fabricado|directivo)_/, "");
   const [texto, ayuda] = AYUDA[columna] ?? AYUDA[base];
   let entrada;
   if (base === "estado") {
     entrada = el("select", {}, el("option", { value: "", textContent: columna === "estado" ? "Elige un estado" : "Igual que el estado general" }),
       ...Object.values(ESTADOS).map((t) => el("option", { value: t, textContent: t })));
-  } else entrada = el("input", { type: base === "fecha" ? "date" : base === "fuente" ? "url" : "text", autocomplete: "off" });
+  } else entrada = el("input", { type: base === "fecha" ? "date" : base === "fuente" || base === "wikipedia" ? "url" : "text", autocomplete: "off" });
   entrada.id = "c-" + columna;
   entrada.name = columna;
   entrada.value = base === "fecha" ? leerFecha(valor) : valor;
@@ -72,14 +76,16 @@ function abrir(i) {
   editando = i;
   const fila = i < 0 ? { ...Object.fromEntries(COLUMNAS.map((c) => [c, ""])), fecha: hoyISO() } : filas[i];
   const extra = (titulo, prefijo) => {
-    const cols = COLUMNAS.filter((c) => c.startsWith(prefijo));
+    const cols = ["estado", "fuente", "fecha"].map((c) => prefijo + c);
     return el("details", { open: cols.some((c) => fila[c]) }, el("summary", { textContent: titulo }), ...cols.map((c) => campo(c, fila[c])));
   };
   $("titulo-ficha").textContent = i < 0 ? "Nueva marca" : nombreVisible(fila.marca) || "Marca";
   $("campos").replaceChildren(
-    ...["marca", "grupo", "pais_sede", "fabricante", "estado", "fuente", "fecha"].map((c) => campo(c, fila[c])),
+    ...["marca", "grupo", "pais_sede", "fabricante", "fabricado_en", "directivo", "directivo_cargo", "estado", "fuente", "fecha", "wikipedia"].map((c) => campo(c, fila[c])),
     extra("La sede tiene otro estado, fuente o fecha", "sede_"),
-    extra("El fabricante tiene otro estado, fuente o fecha", "fabricante_"));
+    extra("El fabricante tiene otro estado, fuente o fecha", "fabricante_"),
+    extra("El lugar de fabricación tiene otro estado, fuente o fecha", "fabricado_"),
+    extra("Quién dirige la empresa: estado, fuente y fecha", "directivo_"));
   $("borrar").hidden = i < 0;
   $("borrar").textContent = "Borrar";
   $("problemas").replaceChildren();
@@ -98,9 +104,20 @@ function revisarFormulario() {
 $("formulario").addEventListener("submit", (e) => {
   const fila = leerFormulario();
   if (!clave(fila.marca)) { e.preventDefault(); revisarFormulario(); return $("c-marca").focus(); }
+  const antes = editando < 0 ? null : filas[editando];
   if (editando < 0) filas.push(fila); else filas[editando] = fila;
+  // Quien dirige una empresa es el mismo en todas sus marcas: se cambia en todas a la vez.
+  const DIRECCION = COLUMNAS.filter((c) => c.startsWith("directivo"));
+  let otras = 0;
+  if (fila.directivo && fila.grupo && DIRECCION.some((c) => fila[c] !== (antes?.[c] ?? ""))) {
+    filas = filas.map((f) => {
+      if (f === fila || clave(f.grupo) !== clave(fila.grupo)) return f;
+      otras++;
+      return { ...f, ...Object.fromEntries(DIRECCION.map((c) => [c, fila[c]])) };
+    });
+  }
   guardarBorrador(); pintar();
-  avisar(`Guardado en este dispositivo: ${fila.marca}. Recuerda descargar marcas.csv y subirlo.`);
+  avisar(`Guardado en este dispositivo: ${fila.marca}.${otras ? ` Quién dirige ${fila.grupo} se ha cambiado también en ${contar(otras, "marca más", "marcas más")}.` : ""} Recuerda descargar marcas.csv y subirlo.`);
 });
 $("cancelar").onclick = () => $("ficha").close();
 $("borrar").onclick = () => {

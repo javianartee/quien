@@ -1,3 +1,4 @@
+import config from "./config.js";
 import { PRODUCTOS_EJEMPLO } from "./ejemplos.js";
 import { leerRespuestaOFF } from "./nucleo.js";
 
@@ -11,7 +12,8 @@ export function barrasEAN13(codigo) {
   return "101" + izq + "01010" + n.slice(7).map((x) => invertir(L[x])).join("") + "101";
 }
 const NS = "http://www.w3.org/2000/svg";
-for (const [codigo, p] of Object.entries(PRODUCTOS_EJEMPLO)) {
+document.getElementById("sin-ejemplos").hidden = config.mostrarEjemplos;
+for (const [codigo, p] of Object.entries(config.mostrarEjemplos ? PRODUCTOS_EJEMPLO : {})) {
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("viewBox", "0 0 117 66");
   svg.setAttribute("role", "img");
@@ -34,7 +36,7 @@ document.getElementById("probar").onclick = async (e) => {
   const decir = (t) => { const li = document.createElement("li"); li.textContent = t; lista.append(li); };
   lista.replaceChildren();
   e.currentTarget.disabled = true;
-  for (const [codigo, esperado, nombre] of [["3017624010701", "encontrado", "Producto que existe"], ["2999999999991", "no-existe", "Código inexistente"]]) {
+  for (const [codigo, esperado, nombre] of [["3017624010701", "encontrado", "Producto que existe"], ["2973184062752", "no-existe", "Código inexistente"]]) {
     try {
       const r = await fetch(`https://world.openfoodfacts.org/api/v3/product/${codigo}?fields=code,product_name,product_name_es,brands,last_modified_t`);
       const x = leerRespuestaOFF(r.status, await r.json().catch(() => null));

@@ -11,7 +11,7 @@
 .casilla { display: flex; gap: 10px; align-items: center; min-height: 44px; }
 .casilla input { width: 24px; height: 24px; accent-color: var(--berenjena); flex: none; }
 .lista .revisar { color: var(--fallo); font-weight: 700; }
-dialog { width: min(640px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 22px; border: 0; border-radius: 14px; color: inherit; overflow: auto; }
+dialog { width: min(640px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 22px; border: 0; border-radius: 14px; color: inherit; overflow: auto; scroll-padding-bottom: 150px; }
 dialog::backdrop { background: rgb(53 27 66 / .6); }
 #campos { display: grid; gap: 14px; }
 #campos .campo { display: grid; gap: 4px; }
