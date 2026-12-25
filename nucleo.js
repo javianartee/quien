@@ -322,7 +322,7 @@ export const separarMarcas = (texto) =>
 
 // A veces el producto trae anotada la empresa en vez de la marca: "COCA-COLA SERVICES SA/NV".
 // Estas palabras no distinguen una empresa de otra, así que se quitan antes de comparar.
-const DE_EMPRESA = new Set(("s a l u c sa sl sau slu sca sc nv bv bvba ag ab as gmbh kg srl spa sas sarl ltd limited plc inc llc co " +
+const DE_EMPRESA = new Set(("y and und et aliment s a l u c sa sl sau slu sca sc nv bv bvba ag ab as gmbh kg srl spa sas sarl ltd limited plc inc llc co " +
   "company corp corporation holding international internacional services service technical commerciale comercial societe des produits the " +
   "espana spain espagne iberica iberia france francia deutschland germany schweiz suisse switzerland belgium belgie belgique belux benelux " +
   "nederland netherlands uk italia italy portugal europe europa sverige norge").split(" "));
@@ -349,7 +349,7 @@ export function cruzarMarcas(marcas, filas, supers = []) {
     const exacta = filas.find((f) => clave(f.marca) === k);
     if (exacta) return { nombre, fila: exacta, orden: 0 };
     if (corta.length < 3) return { nombre, fila: null, orden: 9 };
-    const marca = conSiglas && filas.find((f) => clave(f.marca) === corta);
+    const marca = conSiglas && filas.find((f) => clave(f.marca) === corta || raiz(f.marca) === corta);
     if (marca) return { nombre, fila: marca, orden: 1 };
     const delGrupo = filas.find((f) => dato(f, "grupo").valor && (raiz(f.grupo) === corta || (conSiglas && raiz(f.grupo, true) === corta)));
     if (delGrupo) return { nombre, fila: soloEmpresa(delGrupo, nombre), empresa: true, orden: 2 };

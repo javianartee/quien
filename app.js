@@ -511,9 +511,12 @@ const listaSupers = (lista) => h("ul", { class: "lista" }, lista.map((s) =>
     h("strong", {}, s.nombre),
     h("span", {}, [s.datos.grupo?.valor, s.datos.sede?.valor && `sede en ${s.datos.sede.valor}`].filter(Boolean).join(", ") || ESTADOS.no_encontrado)))));
 
+// Marcas de la tabla cuyo grupo es el de ese supermercado: Milbona y Lidl son del Grupo Schwarz.
+const delSuper = (s, fila) => Boolean(s.datos.grupo?.valor) && clave(dato(fila, "grupo").valor) === clave(s.datos.grupo.valor);
+
 // En la ficha de una marca blanca: el supermercado que la vende.
 function dondeSeVende(fila) {
-  const tiendas = supers.filter((s) => [s.nombre, ...separarLista(s.datos.marcas)].some((m) => clave(m) === clave(fila.marca)));
+  const tiendas = supers.filter((s) => [s.nombre, ...separarLista(s.datos.marcas)].some((m) => clave(m) === clave(fila.marca)) || delSuper(s, fila));
   return tiendas.length > 0 && h("section", {}, h("h2", {}, "Dónde se vende"), listaSupers(tiendas));
 }
 
@@ -564,6 +567,8 @@ async function verSupermercado(k) {
       ? h("button", { type: "button", onclick: () => ir({ m: clave(f.marca) }) }, h("strong", {}, m), icono("flecha"))
       : h("p", {}, h("strong", {}, m)));
   }));
+  const yaDichas = separarLista(d("marcas")).map(clave);
+  const mas = filas.filter((f) => delSuper(s, f) && !yaDichas.includes(clave(f.marca))).sort((a, b) => a.marca.localeCompare(b.marca, "es"));
   const grupo = d("grupo").valor || "No hemos encontrado qué empresa hay detrás";
   pintar("ficha resultado", cabecera(),
     h("main", {},
@@ -579,6 +584,9 @@ async function verSupermercado(k) {
         fila("Número de tiendas", "tiendas"),
         fila("Marcas propias", "marcas", marcas),
         s.datos.ensenas && fila("Otras cadenas o formatos suyos", "ensenas")),
+      mas.length > 0 && h("section", {}, h("h2", {}, "Más marcas suyas en nuestra lista"),
+        h("ul", { class: "lista propias" }, mas.map((f) => h("li", {},
+          h("button", { type: "button", onclick: () => ir({ m: clave(f.marca) }) }, h("strong", {}, f.marca), icono("flecha")))))),
       h("p", { class: "mas" }, enlace(`Buscar ${s.nombre} en Wikipedia`, `https://es.wikipedia.org/w/index.php?search=${encodeURIComponent(`${s.nombre} supermercados`)}`)),
       boton("Avisar de un error", () => ir({ v: "mensaje", tipo: "error", marca: s.nombre }), { clase: "linea" })),
     barra(boton("Más supermercados", () => ir({ v: "supermercados" }), { clase: "principal", ic: "tienda" }),
