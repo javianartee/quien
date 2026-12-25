@@ -347,8 +347,13 @@ const DE_EMPRESA = new Set(("y and und et aliment s a l u c sa sl sau slu sca sc
   "espana spain espagne iberica iberia france francia deutschland germany schweiz suisse switzerland belgium belgie belgique belux benelux " +
   "nederland netherlands uk italia italy portugal europe europa sverige norge").split(" "));
 const DE_GRUPO = new Set(["grupo", "group", "corporacion", "cooperativa"]);
-const raiz = (texto, sinGrupo) => normalizar(texto).split(" ")
-  .filter((p) => !DE_EMPRESA.has(p) && !(sinGrupo && DE_GRUPO.has(p))).join("");
+// Nombres de empresa que no llevan la marca escrita igual.
+const OTRO_NOMBRE = { hjheinzfoods: "heinz", hjheinz: "heinz" };
+const raiz = (texto, sinGrupo) => {
+  const r = normalizar(String(texto).replace(/[-–,\s]+a division of .*$/i, "")).split(" ")
+    .filter((p) => !DE_EMPRESA.has(p) && !(sinGrupo && DE_GRUPO.has(p))).join("");
+  return Object.hasOwn(OTRO_NOMBRE, r) ? OTRO_NOMBRE[r] : r;
+};
 
 // De una fila, solo lo que vale para toda la empresa y no para una marca concreta.
 const soloEmpresa = (fila, marca) => ({ ...Object.fromEntries(COLUMNAS.map((c) => [c, ""])),
