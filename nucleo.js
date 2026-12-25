@@ -139,6 +139,8 @@ export const COLUMNAS = [
   "fabricado_estado", "fabricado_fuente", "fabricado_fecha",
   // Opcionales: quién dirige la empresa y con qué cargo.
   "directivo", "directivo_cargo", "directivo_estado", "directivo_fuente", "directivo_fecha",
+  // Opcionales: su nacionalidad y la página que lo dice.
+  "directivo_nacionalidad", "directivo_nacionalidad_fuente",
   // Opcional: artículo de Wikipedia sobre la empresa.
   "wikipedia",
 ];
@@ -249,6 +251,22 @@ export function dato(fila, campo) {
   };
 }
 
+// Nacionalidad de quien dirige la empresa. Misma regla: sin una fuente propia, no se enseña.
+export function nacionalidad(fila) {
+  const d = dato(fila, "directivo"), valor = (fila.directivo_nacionalidad ?? "").trim(), fuente = enlaceSeguro(fila.directivo_nacionalidad_fuente);
+  const vale = d.valor && valor && fuente;
+  return { estado: vale ? "confirmado" : "no_encontrado", valor: vale ? minuscula(valor) : "", fuente: vale ? fuente : "", fecha: d.fecha };
+}
+// Baja la primera letra, salvo en siglas: «Presidente» pasa a «presidente», «CEO» se queda.
+const minuscula = (t) => (/^\p{Lu}(?!\p{Lu})/u.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
+
+// La frase del titular: quién dirige la empresa, de qué nacionalidad es y con qué cargo.
+export function fraseDirectivo(nombre, cargo, nac, inicio = "La dirige") {
+  if (!nombre) return null;
+  const puesto = minuscula((cargo ?? "").split(/\.\s/)[0].replace(/\.$/, ""));
+  return { inicio: `${inicio} `, nombre, resto: nac ? `, de nacionalidad ${minuscula(nac)}.${puesto ? ` Es ${puesto}.` : ""}` : `${puesto ? `, ${puesto}` : ""}.` };
+}
+
 // ---------- Supermercados ----------
 
 // supermercados.csv lleva una línea por dato: supermercado, dato, valor, detalle, estado, fuente, fecha.
@@ -310,6 +328,8 @@ export function revisarFila(fila, todas = []) {
   revisar("el lugar de fabricación", "fabricado_en", "fabricado_");
   revisar("quién dirige la empresa", "directivo", "directivo_");
   if (fila.directivo_cargo && !fila.directivo) p.push("Has escrito un cargo, pero falta el nombre de la persona.");
+  if (fila.directivo_nacionalidad && !fila.directivo) p.push("Has escrito una nacionalidad, pero falta el nombre de la persona.");
+  else if (fila.directivo_nacionalidad && !enlaceSeguro(fila.directivo_nacionalidad_fuente)) p.push("Falta un enlace válido a la fuente de la nacionalidad. No se mostrará.");
   if (fila.wikipedia && !enlaceWikipedia(fila.wikipedia)) p.push("El enlace de Wikipedia no es válido.");
   return [...new Set(p.map((t) => t.replace(/\bde el /g, "del ")))];
 }
@@ -336,9 +356,11 @@ const soloEmpresa = (fila, marca) => ({ ...Object.fromEntries(COLUMNAS.map((c) =
 
 function filaDeSupermercado(s) {
   const { grupo, sede, directivo_grupo: jefe, directivo } = s.datos, d = jefe?.valor ? jefe : directivo;
+  const nac = s.datos[jefe?.valor ? "directivo_grupo_nacionalidad" : "directivo_nacionalidad"];
   const con = (p, x) => x?.valor ? { [p + "estado"]: ESTADOS.confirmado, [p + "fuente"]: x.fuente, [p + "fecha"]: x.fecha } : {};
   return soloEmpresa({ grupo: grupo.valor, ...con("", grupo), pais_sede: sede?.valor ?? "", ...con("sede_", sede),
-    directivo: d?.valor ?? "", directivo_cargo: d?.detalle ?? "", ...con("directivo_", d) }, s.nombre);
+    directivo: d?.valor ?? "", directivo_cargo: d?.detalle ?? "", ...con("directivo_", d),
+    directivo_nacionalidad: nac?.valor ?? "", directivo_nacionalidad_fuente: nac?.valor ? nac.fuente : "" }, s.nombre);
 }
 
 // Al escanear valen las coincidencias exactas de marca (sin contar tildes ni mayúsculas) y,

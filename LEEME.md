@@ -58,6 +58,8 @@ El estado, la fuente y la fecha valen para toda la fila. Si algún dato tiene ot
 
 `directivo` y `directivo_cargo` son opcionales: quién dirige la empresa y su cargo. Estos cargos cambian a menudo, así que revísalos cada pocos meses. En el editor, al cambiarlos en una marca se cambian en todas las del mismo grupo.
 
+`directivo_nacionalidad` y `directivo_nacionalidad_fuente` son opcionales: la nacionalidad de esa persona, en femenino (`española`), y la página que la dice. No la deduzcas del apellido ni del lugar de nacimiento. Sin esa página, no se muestra.
+
 `wikipedia` es opcional: el artículo sobre la empresa. Si está vacío, la ficha enlaza a la búsqueda en Wikipedia.
 
 La web solo muestra un dato si está Confirmado y tiene fuente y fecha. Si falta algo, dice «No lo hemos encontrado».
@@ -68,6 +70,7 @@ Están en `supermercados.csv`, que se abre con Excel. Lleva una línea por dato,
 
 - **dato** puede ser `grupo`, `propietario`, `sede`, `directivo`, `directivo_grupo`, `tiendas`, `marcas` o `ensenas` (otras cadenas suyas).
 - En `marcas` y `ensenas`, separa los nombres con comas. Si una marca propia está también en `marcas.csv`, la ficha enlaza con ella.
+- `directivo_nacionalidad` y `directivo_grupo_nacionalidad` son opcionales: la nacionalidad de esa persona, en femenino, con su propia fuente.
 - `zona` es opcional: agrupa las cadenas de un mismo lugar, por ejemplo Andalucía.
 - Para añadir un supermercado, copia las líneas de otro y cambia los datos.
 

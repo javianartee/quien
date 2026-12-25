@@ -55,6 +55,8 @@ const AYUDA = {
   fabricante: ["Fabricante", "Vacío si no se conoce o cambia según el producto."],
   directivo: ["Quién dirige la empresa (opcional)", "Nombre y apellidos."],
   directivo_cargo: ["Su cargo", "Por ejemplo: Consejera delegada."],
+  directivo_nacionalidad: ["Su nacionalidad (opcional)", "Solo si una página lo dice. No la deduzcas del apellido ni del lugar de nacimiento. En femenino: española."],
+  directivo_nacionalidad_fuente: ["Enlace a la página que dice su nacionalidad", "Sin este enlace, no se mostrará."],
   wikipedia: ["Artículo de Wikipedia (opcional)", "Sobre la empresa. Empieza por https://es.wikipedia.org/"],
   estado: ["Estado", ""], fuente: ["Enlace a la fuente", "La página donde lo has comprobado. Empieza por https://"], fecha: ["Fecha de comprobación", ""],
 };
@@ -65,7 +67,7 @@ function campo(columna, valor) {
   if (base === "estado") {
     entrada = el("select", {}, el("option", { value: "", textContent: columna === "estado" ? "Elige un estado" : "Igual que el estado general" }),
       ...Object.values(ESTADOS).map((t) => el("option", { value: t, textContent: t })));
-  } else entrada = el("input", { type: base === "fecha" ? "date" : base === "fuente" || base === "wikipedia" ? "url" : "text", autocomplete: "off" });
+  } else entrada = el("input", { type: base === "fecha" ? "date" : /fuente$/.test(base) || base === "wikipedia" ? "url" : "text", autocomplete: "off" });
   entrada.id = "c-" + columna;
   entrada.name = columna;
   entrada.value = base === "fecha" ? leerFecha(valor) : valor;
@@ -81,11 +83,17 @@ function abrir(i) {
   };
   $("titulo-ficha").textContent = i < 0 ? "Nueva marca" : nombreVisible(fila.marca) || "Marca";
   $("campos").replaceChildren(
-    ...["marca", "grupo", "pais_sede", "fabricante", "fabricado_en", "directivo", "directivo_cargo", "estado", "fuente", "fecha", "wikipedia"].map((c) => campo(c, fila[c])),
+    ...["marca", "grupo", "pais_sede", "fabricante", "fabricado_en", "directivo", "directivo_cargo", "directivo_nacionalidad", "directivo_nacionalidad_fuente", "estado", "fuente", "fecha", "wikipedia"].map((c) => campo(c, fila[c])),
     extra("La sede tiene otro estado, fuente o fecha", "sede_"),
     extra("El fabricante tiene otro estado, fuente o fecha", "fabricante_"),
     extra("El lugar de fabricación tiene otro estado, fuente o fecha", "fabricado_"),
     extra("Quién dirige la empresa: estado, fuente y fecha", "directivo_"));
+  // Al cambiar de persona, la nacionalidad de la anterior ya no vale.
+  $("c-directivo").addEventListener("change", (e) => {
+    if (e.target.value.trim() === fila.directivo) return;
+    for (const c of ["directivo_nacionalidad", "directivo_nacionalidad_fuente"]) if ($("c-" + c).value === fila[c]) $("c-" + c).value = "";
+    revisarFormulario();
+  });
   $("borrar").hidden = i < 0;
   $("borrar").textContent = "Borrar";
   $("problemas").replaceChildren();
