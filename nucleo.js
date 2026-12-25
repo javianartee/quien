@@ -320,9 +320,70 @@ export const separarMarcas = (texto) =>
   String(texto ?? "").split(",").map((m) => m.trim())
     .filter((m, i, todas) => clave(m) && todas.findIndex((x) => clave(x) === clave(m)) === i);
 
-// Al escanear solo valen coincidencias exactas (sin contar tildes ni mayúsculas).
-export function cruzarMarcas(marcas, filas) {
-  return marcas.map((nombre) => ({ nombre, fila: filas.find((f) => clave(f.marca) === clave(nombre)) ?? null }));
+// A veces el producto trae anotada la empresa en vez de la marca: "COCA-COLA SERVICES SA/NV".
+// Estas palabras no distinguen una empresa de otra, así que se quitan antes de comparar.
+const DE_EMPRESA = new Set(("s a l u c sa sl sau slu sca sc nv bv bvba ag ab as gmbh kg srl spa sas sarl ltd limited plc inc llc co " +
+  "company corp corporation holding international internacional services service technical commerciale comercial societe des produits the " +
+  "espana spain espagne iberica iberia france francia deutschland germany schweiz suisse switzerland belgium belgie belgique belux benelux " +
+  "nederland netherlands uk italia italy portugal europe europa sverige norge").split(" "));
+const DE_GRUPO = new Set(["grupo", "group", "corporacion", "cooperativa"]);
+const raiz = (texto, sinGrupo) => normalizar(texto).split(" ")
+  .filter((p) => !DE_EMPRESA.has(p) && !(sinGrupo && DE_GRUPO.has(p))).join("");
+
+// De una fila, solo lo que vale para toda la empresa y no para una marca concreta.
+const soloEmpresa = (fila, marca) => ({ ...Object.fromEntries(COLUMNAS.map((c) => [c, ""])),
+  ...Object.fromEntries(Object.entries(fila).filter(([c]) => !/^(fabricante|fabricado)/.test(c))), marca });
+
+function filaDeSupermercado(s) {
+  const { grupo, sede, directivo_grupo: jefe, directivo } = s.datos, d = jefe?.valor ? jefe : directivo;
+  const con = (p, x) => x?.valor ? { [p + "estado"]: ESTADOS.confirmado, [p + "fuente"]: x.fuente, [p + "fecha"]: x.fecha } : {};
+  return soloEmpresa({ grupo: grupo.valor, ...con("", grupo), pais_sede: sede?.valor ?? "", ...con("sede_", sede),
+    directivo: d?.valor ?? "", directivo_cargo: d?.detalle ?? "", ...con("directivo_", d) }, s.nombre);
+}
+
+// Al escanear valen las coincidencias exactas de marca (sin contar tildes ni mayúsculas) y,
+// si no las hay, el nombre completo de la empresa o del supermercado. Nunca los parecidos.
+export function cruzarMarcas(marcas, filas, supers = []) {
+  return marcas.map((nombre) => {
+    const k = clave(nombre), corta = raiz(nombre), conSiglas = corta !== k;
+    const exacta = filas.find((f) => clave(f.marca) === k);
+    if (exacta) return { nombre, fila: exacta, orden: 0 };
+    if (corta.length < 3) return { nombre, fila: null, orden: 9 };
+    const marca = conSiglas && filas.find((f) => clave(f.marca) === corta);
+    if (marca) return { nombre, fila: marca, orden: 1 };
+    const delGrupo = filas.find((f) => dato(f, "grupo").valor && (raiz(f.grupo) === corta || (conSiglas && raiz(f.grupo, true) === corta)));
+    if (delGrupo) return { nombre, fila: soloEmpresa(delGrupo, nombre), empresa: true, orden: 2 };
+    const tienda = corta.length > 3 && supers.find((s) => s.datos.grupo?.valor && clave(s.nombre) === corta);
+    if (tienda) return { nombre, fila: filaDeSupermercado(tienda), empresa: true, orden: 3 };
+    return { nombre, fila: null, orden: 9 };
+  });
+}
+
+// Los usuarios de Open Food Facts anotan el lugar en cualquier idioma y mezclado con direcciones.
+// Aquí se sacan los países que se reconocen, en español.
+let paisesConocidos = null;
+export function paisesDe(texto) {
+  if (!paisesConocidos) {
+    paisesConocidos = new Map([["angleterre", "GB"], ["england", "GB"], ["inglaterra", "GB"], ["uk", "GB"], ["usa", "US"], ["eeuu", "US"],
+      ["estadosunidos", "US"], ["holanda", "NL"], ["holland", "NL"], ["morocco", "MA"], ["maroc", "MA"]]);
+    try {
+      const abc = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+      for (const idioma of ["es", "en", "fr", "de", "it", "nl", "pt", "ca"]) {
+        const nombres = new Intl.DisplayNames([idioma], { type: "region", fallback: "none" });
+        for (const x of abc) for (const y of abc) {
+          if (/^(EU|EZ|UN|UK|XA|XB|ZZ|QO)$/.test(x + y)) continue;
+          const n = nombres.of(x + y);
+          if (n && !paisesConocidos.has(clave(n))) paisesConocidos.set(clave(n), x + y);
+        }
+      }
+    } catch { /* se queda con la lista corta */ }
+  }
+  const codigos = new Set(String(texto ?? "").split(",").map((t) => paisesConocidos.get(clave(t))).filter(Boolean));
+  if (codigos.has("US")) codigos.delete("GE"); // "Atlanta, Georgia, United States"
+  try {
+    const es = new Intl.DisplayNames(["es"], { type: "region" });
+    return [...codigos].map((c) => es.of(c));
+  } catch { return []; }
 }
 
 const listaTexto = (v) => (Array.isArray(v) ? v : String(v ?? "").split(",")).map((x) => String(x).trim()).filter(Boolean).join(", ");
@@ -362,7 +423,7 @@ export function leerRespuestaOFF(httpStatus, json) {
     tipo: "encontrado",
     producto: (p.product_name_es || p.product_name || "").trim(),
     marcas: separarMarcas(Array.isArray(p.brands) ? p.brands.join(",") : p.brands),
-    fabricado: listaTexto(p.manufacturing_places),
+    fabricado: listaTexto(p.manufacturing_places).split(", ").filter((x) => x && !/^q\d+$/i.test(x)).join(", "),
     plantas: plantasRegistradas(p.emb_codes),
     foto: fotoFrontal(p),
     editado: p.last_modified_t ? new Date(p.last_modified_t * 1000).toISOString().slice(0, 10) : "",

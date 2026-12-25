@@ -3,7 +3,7 @@ import { PRODUCTOS_EJEMPLO } from "./ejemplos.js";
 import {
   ESTADOS, buscarMarcas, clave, cruzarMarcas, dato, decodificar, esEjemplo, fechaLarga, hoyISO,
   enlaceWikipedia, leerCodigo, leerCSV, leerRespuestaOFF, nombreVisible,
-  buscarSupermercados, leerSupermercados, separarLista,
+  buscarSupermercados, leerSupermercados, paisesDe, separarLista,
 } from "./nucleo.js";
 import { abrirCamara, leerFoto, precargarLector } from "./camara.js";
 
@@ -338,10 +338,10 @@ async function verProducto(texto) {
   if (mio !== turno) return;
 
   if (r.tipo === "encontrado") {
-    const cruce = cruzarMarcas(r.marcas, filas);
-    const principal = cruce.find((x) => x.fila);
+    const cruce = cruzarMarcas(r.marcas, filas, supers);
+    const principal = cruce.filter((x) => x.fila).sort((a, b) => a.orden - b.orden)[0];
     const origen = { codigo, ...r };
-    if (principal) return pintarFicha(principal.fila, origen, cruce.filter((x) => x !== principal));
+    if (principal) return pintarFicha(principal.fila, { ...origen, empresa: principal.empresa }, cruce.filter((x) => x !== principal && x.fila?.marca !== principal.fila.marca));
     if (r.marcas.length) return pintarDesconocida(r.marcas, origen);
     return pantalla("Este producto no tiene marca anotada",
       ["Open Food Facts lo conoce, pero no indica la marca. Mírala en el envase y búscala por nombre."],
@@ -398,14 +398,21 @@ const notaFuente = (d) => h("span", { class: "nota" },
 // Dónde se fabrica: primero lo que se sabe de este producto; si no, lo que dice la tabla.
 function filaFabricacion(origen, general) {
   const lineas = [];
-  const deOFF = () => h("span", { class: "nota" }, "Dato aportado por usuarios de ", enlace("Open Food Facts", `${URL_OFF}/product/${origen.codigo}`), ".");
-  if (origen?.fabricado) lineas.push(h("strong", {}, origen.fabricado));
+  const deOFF = () => h("span", { class: "nota" }, "Sin verificar: lo han anotado usuarios de ", enlace("Open Food Facts", `${URL_OFF}/product/${origen.codigo}`), ". Compruébalo en el envase.");
+  if (origen?.fabricado) {
+    const paises = paisesDe(origen.fabricado);
+    lineas.push(h("strong", {}, paises.join(", ") || origen.fabricado),
+      paises.length > 0 && clave(paises.join("")) !== clave(origen.fabricado) && h("span", { class: "nota" }, `Anotado como: ${origen.fabricado}.`));
+  }
   if (origen?.plantas?.length) {
     const paises = [...new Set(origen.plantas.map((p) => p.pais))].join(" y ");
     lineas.push(origen.fabricado ? null : h("strong", {}, paises),
       h("span", { class: "nota" }, `El envase lleva el código sanitario ${origen.plantas.map((p) => p.codigo).join(", ")}. Indica la última planta que elaboró o envasó el producto, registrada en: ${paises}.`));
   }
-  if (lineas.length) lineas.push(deOFF());
+  if (lineas.length) {
+    lineas.push(deOFF());
+    if (general?.valor) lineas.push(h("span", {}, `La marca en general: ${general.valor}`), notaFuente(general));
+  }
   else if (general?.valor) {
     lineas.push(h("strong", {}, general.valor), h("span", { class: "estado confirmado" }, ESTADOS.confirmado),
       h("span", { class: "nota" }, "Dato general de la marca. Puede variar según el producto."), notaFuente(general));
@@ -415,7 +422,7 @@ function filaFabricacion(origen, general) {
       h("span", { class: "nota" }, "Mira en el envase «Fabricado en» o el óvalo con las letras del país."),
       general?.estado === "no_publica" && notaFuente(general));
   }
-  return h("div", {}, h("dt", {}, "Dónde se fabrica"), h("dd", {}, lineas));
+  return h("div", {}, h("dt", {}, "Dónde se fabrica"), h("dd", {}, lineas.filter(Boolean)));
 }
 
 // Foto y nombre de lo escaneado, para comprobar de un vistazo que es ese producto.
@@ -463,6 +470,7 @@ function pintarFicha(fila, origen = null, otras = []) {
         h("span", { class: "marca" }, marca), " ",
         linea(textoGrupo, `grupo ${grupo.valor ? talla(textoGrupo) : "vacio"}`), " ",
         textoSede && linea(textoSede, "sede")),
+      origen?.empresa && h("p", { class: "nota" }, "Este producto lleva anotado el nombre de la empresa, no el de la marca."),
       h("dl", { class: "datos" },
         filaFabricacion(origen, dato(fila, "fabricado")),
         filaDato("Grupo", grupo),
@@ -473,9 +481,9 @@ function pintarFicha(fila, origen = null, otras = []) {
       masInformacion(fila, grupo),
       origen && fuenteProducto(origen),
       otras.length > 0 && h("section", { class: "fuente" }, h("h2", {}, "El producto indica más marcas"),
-        h("ul", { class: "lista" }, otras.map(({ nombre, fila: f }) => h("li", {}, f
+        h("ul", { class: "lista" }, otras.map(({ nombre, fila: f, empresa }) => h("li", {}, f && !empresa
           ? h("button", { type: "button", onclick: () => ir({ m: clave(f.marca) }) }, h("strong", {}, nombre), h("span", {}, "Ver ficha"))
-          : h("p", {}, h("strong", {}, nombre), h("span", {}, "Aún no está en la lista")))))),
+          : h("p", {}, h("strong", {}, nombre), h("span", {}, f ? dato(f, "grupo").valor : "Aún no está en la lista")))))),
       boton("Avisar de un error", () => ir({ v: "mensaje", tipo: "error", marca, ...(origen && { codigo: origen.codigo }) }), { clase: "linea" })),
     barraHabitual(origen ? "Escanear otro" : "Escanear"));
 }
@@ -505,7 +513,7 @@ const listaSupers = (lista) => h("ul", { class: "lista" }, lista.map((s) =>
 
 // En la ficha de una marca blanca: el supermercado que la vende.
 function dondeSeVende(fila) {
-  const tiendas = supers.filter((s) => separarLista(s.datos.marcas).some((m) => clave(m) === clave(fila.marca)));
+  const tiendas = supers.filter((s) => [s.nombre, ...separarLista(s.datos.marcas)].some((m) => clave(m) === clave(fila.marca)));
   return tiendas.length > 0 && h("section", {}, h("h2", {}, "Dónde se vende"), listaSupers(tiendas));
 }
 
