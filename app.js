@@ -4,7 +4,7 @@ import {
   ESTADOS, buscarMarcas, clave, cruzarMarcas, dato, decodificar, esEjemplo, fechaLarga, hoyISO,
   enlaceWikipedia, leerCodigo, leerCSV, leerRespuestaOFF, nombreVisible,
   buscarSupermercados, leerSupermercados, paisesDe, separarLista,
-  nacionalidad, fraseDirectivo,
+  nacionalidad, nacimiento, textoNacimiento, fraseDirectivo, lugarSede,
 } from "./nucleo.js";
 import { abrirCamara, leerFoto, precargarLector } from "./camara.js";
 
@@ -451,11 +451,18 @@ const talla = (t) => (t.length > 34 ? "largo" : t.length > 20 ? "medio" : "");
 const respuesta = (titular, frases = []) => h("div", { class: "respuesta" }, h("h1", {}, titular),
   frases.filter(Boolean).map((f) => h("p", { class: "dirige" }, f.inicio, h("strong", {}, f.nombre), f.resto)));
 
-const lineaNacionalidad = (n) => h("span", { class: "nota" }, "Nacionalidad: ", n?.valor
-  ? [h("strong", {}, n.valor), ". Fuente: ", enlace(new URL(n.fuente).hostname.replace(/^www\./, ""), n.fuente), "."]
-  : "no la hemos encontrado publicada.");
+const conFuente = (nombre, valor, fuente) => h("span", { class: "nota" }, `${nombre}: `,
+  h("strong", {}, valor), ". Fuente: ", enlace(new URL(fuente).hostname.replace(/^www\./, ""), fuente), ".");
+// Nacionalidad y nacimiento, cada uno con su fuente. Lo que falta se dice.
+const lineasPersona = ({ nac, nace }) => {
+  const faltan = [!nac?.valor && "nacionalidad", !nace?.cuando && "fecha de nacimiento", !nace?.donde && "lugar de nacimiento"].filter(Boolean).join(", ");
+  return [nac?.valor && conFuente("Nacionalidad", nac.valor, nac.fuente), nace?.valor && conFuente("Nacimiento", textoNacimiento(nace), nace.fuente),
+    faltan && h("span", { class: "nota" }, `No publicado o no encontrado: ${faltan}.`)];
+};
+// «Sede en España» y, debajo, la ciudad y su comunidad autónoma.
+const lineaSede = (texto, lugar) => linea([texto, lugar && h("span", { class: "lugar" }, lugar)].filter(Boolean), "sede");
 
-const filaDato = (nombre, d, nota, detalle, contenido, nac) => h("div", {},
+const filaDato = (nombre, d, nota, detalle, contenido, persona) => h("div", {},
   h("dt", {}, nombre),
   h("dd", {},
     d.valor && (contenido ?? h("strong", {}, d.valor)),
@@ -463,11 +470,11 @@ const filaDato = (nombre, d, nota, detalle, contenido, nac) => h("div", {},
     h("span", { class: `estado ${d.estado}` }, ESTADOS[d.estado]),
     nota && d.valor && h("span", { class: "nota" }, nota),
     notaFuente(d),
-    d.valor && nac !== undefined && lineaNacionalidad(nac)));
+    d.valor && persona && lineasPersona(persona)));
 
 function pintarFicha(fila, origen = null, otras = []) {
   const marca = nombreVisible(fila.marca);
-  const grupo = dato(fila, "grupo"), sede = dato(fila, "sede"), fabricante = dato(fila, "fabricante"), directivo = dato(fila, "directivo"), nac = nacionalidad(fila);
+  const grupo = dato(fila, "grupo"), sede = dato(fila, "sede"), fabricante = dato(fila, "fabricante"), directivo = dato(fila, "directivo"), nac = nacionalidad(fila), nace = nacimiento(fila), lugar = lugarSede(fila);
   // Si solo se conoce a quien manda en España, la frase lo dice.
   const soloEspana = /\bEspaña\b/.test(fila.directivo_cargo) && clave(sede.valor) !== "espana";
   const textoGrupo = grupo.valor || { no_publica: "La empresa no publica a qué grupo pertenece", no_encontrado: "No hemos encontrado a qué grupo pertenece" }[grupo.estado];
@@ -480,14 +487,14 @@ function pintarFicha(fila, origen = null, otras = []) {
       esEjemplo(fila.marca) && h("p", { class: "ejemplo" }, h("strong", {}, "EJEMPLO."), " Marca y empresa inventadas para probar la web."),
       respuesta([h("span", { class: "marca" }, marca), " ",
         linea(textoGrupo, `grupo ${grupo.valor ? talla(textoGrupo) : "vacio"}`), " ",
-        textoSede && linea(textoSede, "sede")],
-      [fraseDirectivo(directivo.valor, fila.directivo_cargo, nac.valor, soloEspana ? "En España la dirige" : "La dirige")]),
+        textoSede && lineaSede(textoSede, lugar)],
+      [fraseDirectivo(directivo.valor, fila.directivo_cargo, nac.valor, soloEspana ? "En España la dirige" : "La dirige", nace)]),
       origen?.empresa && h("p", { class: "nota" }, "Este producto lleva anotado el nombre de la empresa, no el de la marca."),
       h("dl", { class: "datos" },
         filaFabricacion(origen, dato(fila, "fabricado")),
         filaDato("Grupo", grupo),
-        filaDato("País de la sede", sede),
-        filaDato("Quién la dirige", directivo, "", fila.directivo_cargo, undefined, nac),
+        filaDato("Sede", sede, lugar ? "" : "No hemos encontrado la ciudad.", lugar),
+        filaDato("Quién la dirige", directivo, "", fila.directivo_cargo, undefined, { nac, nace }),
         filaDato("Fabricante", fabricante, origen ? "Dato general de la marca. Puede variar según el producto: compruébalo en el envase." : "Puede variar según el producto.")),
       dondeSeVende(fila),
       masInformacion(fila, grupo),
@@ -570,7 +577,8 @@ async function verSupermercado(k) {
   }
   const vacio = { estado: "no_encontrado", valor: "", detalle: "", fuente: "", fecha: "" };
   const d = (campo) => s.datos[campo] ?? vacio;
-  const fila = (nombre, campo, contenido) => filaDato(nombre, d(campo), "", d(campo).detalle, contenido, campo.startsWith("directivo") ? d(`${campo}_nacionalidad`) : undefined);
+  const naceDe = (campo) => { const x = d(`${campo}_nacimiento`); return { valor: x.valor, cuando: x.valor, donde: x.detalle, fuente: x.fuente }; };
+  const fila = (nombre, campo, contenido) => filaDato(nombre, d(campo), "", d(campo).detalle, contenido, campo.startsWith("directivo") ? { nac: d(`${campo}_nacionalidad`), nace: naceDe(campo) } : undefined);
   const enGrupo = d("directivo_grupo").valor || (d("sede").valor && clave(d("sede").valor) !== "espana");
   // Cada marca propia que esté en la tabla lleva a su ficha.
   const marcas = h("ul", { class: "lista propias" }, separarLista(d("marcas")).map((m) => {
@@ -585,17 +593,17 @@ async function verSupermercado(k) {
   // Con dos responsables, una frase corta para cada uno; los cargos quedan en el detalle.
   const jefe = d("directivo_grupo").valor, enEspana = d("directivo").valor, nacDe = (campo) => d(`${campo}_nacionalidad`).valor;
   const frases = [
-    fraseDirectivo(enEspana, jefe ? "" : d("directivo").detalle, nacDe("directivo"), enGrupo ? "En España lo dirige" : "Lo dirige"),
-    fraseDirectivo(jefe, enEspana ? "" : d("directivo_grupo").detalle, nacDe("directivo_grupo"), "El grupo lo dirige")];
+    fraseDirectivo(enEspana, jefe ? "" : d("directivo").detalle, nacDe("directivo"), enGrupo ? "En España lo dirige" : "Lo dirige", naceDe("directivo")),
+    fraseDirectivo(jefe, enEspana ? "" : d("directivo_grupo").detalle, nacDe("directivo_grupo"), "El grupo lo dirige", naceDe("directivo_grupo"))];
   pintar("ficha resultado", cabecera(),
     h("main", {},
       respuesta([h("span", { class: "marca" }, s.nombre), " ",
         linea(grupo, `grupo ${d("grupo").valor ? talla(grupo) : "vacio"}`), " ",
-        d("sede").valor && linea(`Sede en ${d("sede").valor}`, "sede")], frases),
+        d("sede").valor && lineaSede(`Sede en ${d("sede").valor}`, [d("sede_ciudad").valor, d("sede_ciudad").detalle].filter(Boolean).join(", "))], frases),
       h("dl", { class: "datos" },
         fila("Quién es el dueño", "propietario"),
         d("grupo").valor !== d("propietario").valor && fila("Empresa", "grupo"),
-        fila("País de la sede", "sede"),
+        fila("Sede", "sede"),
         fila(enGrupo ? "Quién lo dirige en España" : "Quién lo dirige", "directivo"),
         enGrupo && fila("Quién dirige el grupo", "directivo_grupo"),
         fila("Número de tiendas", "tiendas"),

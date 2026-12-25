@@ -60,6 +60,10 @@ El estado, la fuente y la fecha valen para toda la fila. Si algún dato tiene ot
 
 `directivo_nacionalidad` y `directivo_nacionalidad_fuente` son opcionales: la nacionalidad de esa persona, en femenino (`española`), y la página que la dice. No la deduzcas del apellido ni del lugar de nacimiento. Sin esa página, no se muestra.
 
+`directivo_nacimiento`, `directivo_lugar_nacimiento` y `directivo_nacimiento_fuente` son opcionales: cuándo y dónde nació, y la página que lo dice. Vale una fecha (`1949-10-08`) o solo el año (`1963`). Son datos personales: ponlos solo si se trata de un directivo conocido y ya los publica su empresa, Wikipedia o la prensa.
+
+`sede_ciudad` y `sede_region` son opcionales: la ciudad de la sede y su comunidad autónoma. Tiene que decir la ciudad la misma fuente que la sede.
+
 `wikipedia` es opcional: el artículo sobre la empresa. Si está vacío, la ficha enlaza a la búsqueda en Wikipedia.
 
 La web solo muestra un dato si está Confirmado y tiene fuente y fecha. Si falta algo, dice «No lo hemos encontrado».
@@ -71,6 +75,8 @@ Están en `supermercados.csv`, que se abre con Excel. Lleva una línea por dato,
 - **dato** puede ser `grupo`, `propietario`, `sede`, `directivo`, `directivo_grupo`, `tiendas`, `marcas` o `ensenas` (otras cadenas suyas).
 - En `marcas` y `ensenas`, separa los nombres con comas. Si una marca propia está también en `marcas.csv`, la ficha enlaza con ella.
 - `directivo_nacionalidad` y `directivo_grupo_nacionalidad` son opcionales: la nacionalidad de esa persona, en femenino, con su propia fuente.
+- `directivo_nacimiento` y `directivo_grupo_nacimiento` son opcionales: la fecha va en `valor` y el lugar en `detalle`.
+- `sede_ciudad` es opcional: la ciudad va en `valor` y la comunidad autónoma en `detalle`.
 - `zona` es opcional: agrupa las cadenas de un mismo lugar, por ejemplo Andalucía.
 - Para añadir un supermercado, copia las líneas de otro y cambia los datos.
 

@@ -51,12 +51,17 @@ const AYUDA = {
   marca: ["Marca", "Tal como aparece en el envase."],
   grupo: ["Grupo", "Empresa propietaria. Déjalo vacío si no está confirmado."],
   pais_sede: ["País de la sede", "Por ejemplo: España."],
+  sede_ciudad: ["Ciudad de la sede (opcional)", "Solo si la dice la fuente de la sede. Por ejemplo: Alhama de Murcia."],
+  sede_region: ["Comunidad autónoma o región (opcional)", "Por ejemplo: Región de Murcia."],
   fabricado_en: ["Dónde se fabrica", "Solo si lo dice una fuente. Por ejemplo: España (Burgos)."],
   fabricante: ["Fabricante", "Vacío si no se conoce o cambia según el producto."],
   directivo: ["Quién dirige la empresa (opcional)", "Nombre y apellidos."],
   directivo_cargo: ["Su cargo", "Por ejemplo: Consejera delegada."],
   directivo_nacionalidad: ["Su nacionalidad (opcional)", "Solo si una página lo dice. No la deduzcas del apellido ni del lugar de nacimiento. En femenino: española."],
   directivo_nacionalidad_fuente: ["Enlace a la página que dice su nacionalidad", "Sin este enlace, no se mostrará."],
+  directivo_nacimiento: ["Fecha de nacimiento (opcional)", "Solo si ya la publica su empresa, Wikipedia o la prensa. Por ejemplo: 1949-10-08 o 1963."],
+  directivo_lugar_nacimiento: ["Lugar de nacimiento (opcional)", "Por ejemplo: Valencia."],
+  directivo_nacimiento_fuente: ["Enlace a la página que dice el nacimiento", "Sin este enlace, no se mostrará."],
   wikipedia: ["Artículo de Wikipedia (opcional)", "Sobre la empresa. Empieza por https://es.wikipedia.org/"],
   estado: ["Estado", ""], fuente: ["Enlace a la fuente", "La página donde lo has comprobado. Empieza por https://"], fecha: ["Fecha de comprobación", ""],
 };
@@ -83,15 +88,15 @@ function abrir(i) {
   };
   $("titulo-ficha").textContent = i < 0 ? "Nueva marca" : nombreVisible(fila.marca) || "Marca";
   $("campos").replaceChildren(
-    ...["marca", "grupo", "pais_sede", "fabricante", "fabricado_en", "directivo", "directivo_cargo", "directivo_nacionalidad", "directivo_nacionalidad_fuente", "estado", "fuente", "fecha", "wikipedia"].map((c) => campo(c, fila[c])),
+    ...["marca", "grupo", "pais_sede", "sede_ciudad", "sede_region", "fabricante", "fabricado_en", "directivo", "directivo_cargo", "directivo_nacionalidad", "directivo_nacionalidad_fuente", "directivo_nacimiento", "directivo_lugar_nacimiento", "directivo_nacimiento_fuente", "estado", "fuente", "fecha", "wikipedia"].map((c) => campo(c, fila[c])),
     extra("La sede tiene otro estado, fuente o fecha", "sede_"),
     extra("El fabricante tiene otro estado, fuente o fecha", "fabricante_"),
     extra("El lugar de fabricación tiene otro estado, fuente o fecha", "fabricado_"),
     extra("Quién dirige la empresa: estado, fuente y fecha", "directivo_"));
-  // Al cambiar de persona, la nacionalidad de la anterior ya no vale.
+  // Al cambiar de persona, la nacionalidad y el nacimiento de la anterior ya no valen.
   $("c-directivo").addEventListener("change", (e) => {
     if (e.target.value.trim() === fila.directivo) return;
-    for (const c of ["directivo_nacionalidad", "directivo_nacionalidad_fuente"]) if ($("c-" + c).value === fila[c]) $("c-" + c).value = "";
+    for (const c of ["directivo_nacionalidad", "directivo_nacionalidad_fuente", "directivo_nacimiento", "directivo_lugar_nacimiento", "directivo_nacimiento_fuente"]) if ($("c-" + c).value === fila[c]) $("c-" + c).value = "";
     revisarFormulario();
   });
   $("borrar").hidden = i < 0;

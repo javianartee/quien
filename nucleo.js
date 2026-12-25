@@ -141,6 +141,10 @@ export const COLUMNAS = [
   "directivo", "directivo_cargo", "directivo_estado", "directivo_fuente", "directivo_fecha",
   // Opcionales: su nacionalidad y la página que lo dice.
   "directivo_nacionalidad", "directivo_nacionalidad_fuente",
+  // Opcionales: cuándo y dónde nació, y la página que lo dice.
+  "directivo_nacimiento", "directivo_lugar_nacimiento", "directivo_nacimiento_fuente",
+  // Opcionales: ciudad de la sede y su comunidad autónoma o región. Las respalda la fuente de la sede.
+  "sede_ciudad", "sede_region",
   // Opcional: artículo de Wikipedia sobre la empresa.
   "wikipedia",
 ];
@@ -207,7 +211,7 @@ export function leerCSV(texto) {
 // Unifica fechas y estados cuando se entienden; si no, los deja como estaban.
 export function ordenarFila(fila) {
   const f = { ...fila };
-  for (const c of ["fecha", "sede_fecha", "fabricante_fecha", "fabricado_fecha", "directivo_fecha"]) f[c] = leerFecha(f[c]) || f[c];
+  for (const c of ["fecha", "sede_fecha", "fabricante_fecha", "fabricado_fecha", "directivo_fecha", "directivo_nacimiento"]) f[c] = leerFecha(f[c]) || f[c];
   for (const c of ["estado", "sede_estado", "fabricante_estado", "fabricado_estado", "directivo_estado"]) f[c] = ESTADOS[leerEstado(f[c])] ?? f[c];
   return f;
 }
@@ -257,14 +261,33 @@ export function nacionalidad(fila) {
   const vale = d.valor && valor && fuente;
   return { estado: vale ? "confirmado" : "no_encontrado", valor: vale ? minuscula(valor) : "", fuente: vale ? fuente : "", fecha: d.fecha };
 }
+// Ciudad y comunidad autónoma de la sede: solo si la sede está confirmada.
+export const lugarSede = (fila) => (dato(fila, "sede").valor ? [fila.sede_ciudad, fila.sede_region].map((x) => (x ?? "").trim()).filter(Boolean).join(", ") : "");
+
+// Cuándo y dónde nació quien dirige la empresa. También necesita su propia fuente.
+export function nacimiento(fila) {
+  const fuente = enlaceSeguro(fila.directivo_nacimiento_fuente), hay = dato(fila, "directivo").valor && fuente;
+  const cuando = hay ? (fila.directivo_nacimiento ?? "").trim() : "", donde = hay ? (fila.directivo_lugar_nacimiento ?? "").trim() : "";
+  return { valor: cuando || donde, cuando, donde, fuente: cuando || donde ? fuente : "" };
+}
+// «1949-10-08» es un día exacto; «1963» o «junio de 1940» se dejan como están.
+const cuandoNacio = (t) => (leerFecha(t) ? fechaLarga(leerFecha(t)) : t);
+export const textoNacimiento = (n) => [cuandoNacio(n.cuando), n.donde].filter(Boolean).join(", ");
+const fraseNacimiento = ({ cuando, donde }) => {
+  if (!cuando && !donde) return "";
+  const lugar = donde && ` en ${donde.replace(/, (?!.*, )(.+)$/, " ($1)")}`;
+  return leerFecha(cuando) ? ` Nació el ${cuandoNacio(cuando)}${lugar}.` : ` Nació${lugar}${cuando && ` en ${cuando}`}.`;
+};
+
 // Baja la primera letra, salvo en siglas: «Presidente» pasa a «presidente», «CEO» se queda.
 const minuscula = (t) => (/^\p{Lu}(?!\p{Lu})/u.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
 
-// La frase del titular: quién dirige la empresa, de qué nacionalidad es y con qué cargo.
-export function fraseDirectivo(nombre, cargo, nac, inicio = "La dirige") {
+// La frase del titular: quién dirige la empresa, de qué nacionalidad es, cuándo y dónde nació y con qué cargo.
+export function fraseDirectivo(nombre, cargo, nac, inicio = "La dirige", nace = {}) {
   if (!nombre) return null;
   const puesto = minuscula((cargo ?? "").split(/\.\s/)[0].replace(/\.$/, ""));
-  return { inicio: `${inicio} `, nombre, resto: nac ? `, de nacionalidad ${minuscula(nac)}.${puesto ? ` Es ${puesto}.` : ""}` : `${puesto ? `, ${puesto}` : ""}.` };
+  return { inicio: `${inicio} `, nombre, resto: nac ? `, de nacionalidad ${minuscula(nac)}.${fraseNacimiento(nace)}${puesto ? ` Es ${puesto}.` : ""}`
+    : `${puesto ? `, ${puesto}` : ""}.${fraseNacimiento(nace)}` };
 }
 
 // ---------- Supermercados ----------
@@ -330,6 +353,9 @@ export function revisarFila(fila, todas = []) {
   if (fila.directivo_cargo && !fila.directivo) p.push("Has escrito un cargo, pero falta el nombre de la persona.");
   if (fila.directivo_nacionalidad && !fila.directivo) p.push("Has escrito una nacionalidad, pero falta el nombre de la persona.");
   else if (fila.directivo_nacionalidad && !enlaceSeguro(fila.directivo_nacionalidad_fuente)) p.push("Falta un enlace válido a la fuente de la nacionalidad. No se mostrará.");
+  if ((fila.directivo_nacimiento || fila.directivo_lugar_nacimiento) && !fila.directivo) p.push("Has escrito un nacimiento, pero falta el nombre de la persona.");
+  else if ((fila.directivo_nacimiento || fila.directivo_lugar_nacimiento) && !enlaceSeguro(fila.directivo_nacimiento_fuente)) p.push("Falta un enlace válido a la fuente del nacimiento. No se mostrará.");
+  if ((fila.sede_ciudad || fila.sede_region) && !fila.pais_sede) p.push("Has escrito la ciudad de la sede, pero falta el país.");
   if (fila.wikipedia && !enlaceWikipedia(fila.wikipedia)) p.push("El enlace de Wikipedia no es válido.");
   return [...new Set(p.map((t) => t.replace(/\bde el /g, "del ")))];
 }
@@ -362,10 +388,13 @@ const soloEmpresa = (fila, marca) => ({ ...Object.fromEntries(COLUMNAS.map((c) =
 function filaDeSupermercado(s) {
   const { grupo, sede, directivo_grupo: jefe, directivo } = s.datos, d = jefe?.valor ? jefe : directivo;
   const nac = s.datos[jefe?.valor ? "directivo_grupo_nacionalidad" : "directivo_nacionalidad"];
+  const nace = s.datos[jefe?.valor ? "directivo_grupo_nacimiento" : "directivo_nacimiento"];
   const con = (p, x) => x?.valor ? { [p + "estado"]: ESTADOS.confirmado, [p + "fuente"]: x.fuente, [p + "fecha"]: x.fecha } : {};
   return soloEmpresa({ grupo: grupo.valor, ...con("", grupo), pais_sede: sede?.valor ?? "", ...con("sede_", sede),
     directivo: d?.valor ?? "", directivo_cargo: d?.detalle ?? "", ...con("directivo_", d),
-    directivo_nacionalidad: nac?.valor ?? "", directivo_nacionalidad_fuente: nac?.valor ? nac.fuente : "" }, s.nombre);
+    directivo_nacionalidad: nac?.valor ?? "", directivo_nacionalidad_fuente: nac?.valor ? nac.fuente : "",
+    directivo_nacimiento: nace?.valor ?? "", directivo_lugar_nacimiento: nace?.detalle ?? "", directivo_nacimiento_fuente: nace?.valor ? nace.fuente : "",
+    sede_ciudad: s.datos.sede_ciudad?.valor ?? "", sede_region: s.datos.sede_ciudad?.detalle ?? "" }, s.nombre);
 }
 
 // Al escanear valen las coincidencias exactas de marca (sin contar tildes ni mayúsculas) y,

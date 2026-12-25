@@ -75,6 +75,7 @@ button.texto { border: 0; background: none; min-height: 48px; text-decoration: u
 .respuesta { display: grid; gap: 12px; margin: 0 calc(var(--margen) * -1); padding: 20px var(--margen) 26px; background: var(--berenjena); color: var(--blanco); font-weight: 700; font-size: 31px; line-height: 1.08; overflow-wrap: break-word; text-wrap: wrap; }
 .respuesta h1 { display: grid; gap: 12px; font: inherit; text-wrap: wrap; }
 .dirige { padding-top: 14px; border-top: 2px solid var(--berenjena-media); font-weight: 500; font-size: 22px; line-height: 1.3; }
+.lugar { display: block; margin-top: 5px; font-weight: 500; font-size: 22px; line-height: 1.2; }
 .dirige + .dirige { padding-top: 0; border-top: 0; }
 .datos .nota strong { font-size: inherit; }
 .respuesta .marca { font-size: 34px; }
