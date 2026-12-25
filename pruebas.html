@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://world.openfoodfacts.org; base-uri 'self'; form-action 'none'">
+<meta name="robots" content="noindex">
+<title>Página de pruebas</title>
+<link rel="icon" href="icono-192.png">
+<link rel="stylesheet" href="estilos.css">
+<link rel="stylesheet" href="pruebas.css">
+</head>
+<body class="hoja">
+<h1>Página de pruebas</h1>
+<section>
+  <h2>1. ¿Responde Open Food Facts?</h2>
+  <p>Hace dos consultas reales: un producto que existe y un código que no debería existir.</p>
+  <button class="boton principal" id="probar" type="button">Comprobar</button>
+  <ul id="resultado" role="status"></ul>
+</section>
+<section>
+  <h2>2. Códigos para escanear</h2>
+  <p>Abre esta página en el ordenador y escanéala con el móvil. Son productos inventados.</p>
+  <div id="codigos"></div>
+</section>
+<section>
+  <h2>3. Cámara denegada</h2>
+  <p>Abre la web en una ventana de incógnito, pulsa «Escanear producto» y, cuando pregunte por la cámara, elige no permitir.</p>
+</section>
+<section>
+  <h2>4. Sin conexión</h2>
+  <p>Abre la web una vez con conexión. Después activa el modo avión y busca «brumena»: debe aparecer Brumeña. Si escribes un código de un producto real, debe avisar de que no hay conexión.</p>
+</section>
+<script type="module" src="pruebas.js"></script>
+</body>
+</html>

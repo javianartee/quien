@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'none'">
+<meta name="robots" content="noindex">
+<title>Editor de marcas</title>
+<link rel="icon" href="icono-192.png">
+<link rel="stylesheet" href="estilos.css">
+<link rel="stylesheet" href="editor.css">
+</head>
+<body class="editor">
+<header>
+  <h1>Editor de marcas</h1>
+  <p>Los cambios se guardan solo en este dispositivo hasta que descargues <strong>marcas.csv</strong> y lo subas a tu web.</p>
+  <div class="herramientas">
+    <button class="boton principal" id="descargar" type="button">Descargar marcas.csv</button>
+    <button class="boton secundario" id="nueva" type="button">Añadir marca</button>
+    <label class="boton secundario"><input class="oculto" id="importar" type="file" accept=".csv,text/csv,text/plain">Importar CSV</label>
+  </div>
+  <p id="aviso" role="status"></p>
+  <div id="decision"></div>
+</header>
+<main>
+  <div class="filtros">
+    <label for="filtro">Buscar en la tabla</label>
+    <input id="filtro" type="search" autocomplete="off">
+    <label class="casilla"><input id="solo-problemas" type="checkbox"> Ver solo las que tienen algo que revisar</label>
+  </div>
+  <p id="cuenta"></p>
+  <ul id="lista" class="lista"></ul>
+  <div class="herramientas">
+    <button class="boton linea" id="quitar-ejemplos" type="button">Borrar las marcas de EJEMPLO</button>
+    <button class="boton linea" id="descartar" type="button">Descartar mis cambios y cargar la tabla publicada</button>
+  </div>
+</main>
+<dialog id="ficha" aria-labelledby="titulo-ficha">
+  <form method="dialog" id="formulario" novalidate>
+    <h2 id="titulo-ficha">Marca</h2>
+    <div id="campos"></div>
+    <div id="problemas" role="status"></div>
+    <div class="herramientas pie">
+      <button class="boton principal" id="guardar" type="submit">Guardar</button>
+      <button class="boton secundario" id="cancelar" type="button">Cancelar</button>
+      <button class="boton secundario" id="borrar" type="button">Borrar</button>
+    </div>
+  </form>
+</dialog>
+<script type="module" src="editor.js"></script>
+</body>
+</html>

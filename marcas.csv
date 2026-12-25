@@ -1,0 +1,6 @@
+﻿marca;grupo;pais_sede;fabricante;estado;fuente;fecha;sede_estado;sede_fuente;sede_fecha;fabricante_estado;fabricante_fuente;fabricante_fecha
+Brumeña (EJEMPLO);Grupo Ficticio Alfa;Portugal;Lácteos Ficticios del Norte;Confirmado;https://example.com/ejemplo-brumena;2026-12-01;;;;;;
+Zuncálida (EJEMPLO);Compañía Ficticia de Alimentación Beta;Francia;;Confirmado;https://example.com/ejemplo-zuncalida;2026-11-20;;;;La empresa no lo publica;https://example.com/ejemplo-zuncalida-fabricante;2026-11-22
+Trigóvar (EJEMPLO);;;;La empresa no lo publica;https://example.com/ejemplo-trigovar;2026-12-10;;;;;;
+Olivástur (EJEMPLO);;;;No lo hemos encontrado;;2026-12-12;;;;;;
+Quelpíbar (EJEMPLO);Grupo Ficticio Gamma;;Conservas Ficticias del Sur;Confirmado;https://example.com/ejemplo-quelpibar;2026-10-05;;;;Confirmado;https://example.com/ejemplo-quelpibar-envase;2026-12-15

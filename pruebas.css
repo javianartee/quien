@@ -1,0 +1,7 @@
+.hoja { max-width: 980px; margin: 0 auto; padding: 28px 20px 60px; display: grid; gap: 34px; }
+.hoja section { display: grid; gap: 12px; justify-items: start; }
+#resultado { display: grid; gap: 8px; font-weight: 700; }
+#codigos { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 30px 24px; }
+#codigos figure { margin: 0; }
+#codigos svg { display: block; width: 100%; max-width: 280px; background: #fff; }
+#codigos figcaption { font-weight: 700; }
