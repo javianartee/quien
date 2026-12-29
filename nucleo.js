@@ -42,8 +42,13 @@ export function distancia(a, b) {
 }
 
 // Busca por nombre de marca. "aproximado" indica que hubo que tolerar una errata.
+// Otras formas de escribir una marca, ya sin espacios ni tildes.
+const OTRA_FORMA = { headandshoulders: "headyshoulders", headshoulders: "headyshoulders", hys: "headyshoulders", hs: "headyshoulders", johnsonsbaby: "johnsons",
+  maybellinenewyork: "maybelline", garnierfructis: "garnier", fructis: "garnier", elseve: "elvive", lorealelvive: "elvive", lorealpariselvive: "elvive", dovemencare: "dove", dovemenycare: "dove", niveamen: "nivea", niveasun: "nivea", sanexmen: "sanex" };
+const claveMarca = (texto) => { const k = clave(texto); return Object.hasOwn(OTRA_FORMA, k) ? OTRA_FORMA[k] : k; };
+
 export function buscarMarcas(consulta, filas, limite = 12) {
-  const q = clave(consulta);
+  const q = claveMarca(consulta);
   if (!q) return [];
   const tolerancia = q.length < 4 ? 0 : q.length < 8 ? 1 : 2;
   const hallazgos = [];
@@ -374,7 +379,7 @@ const DE_EMPRESA = new Set(("y and und et aliment s a l u c sa sl sau slu sca sc
   "nederland netherlands uk italia italy portugal europe europa sverige norge").split(" "));
 const DE_GRUPO = new Set(["grupo", "group", "corporacion", "cooperativa"]);
 // Nombres de empresa que no llevan la marca escrita igual.
-const OTRO_NOMBRE = { hjheinzfoods: "heinz", hjheinz: "heinz" };
+const OTRO_NOMBRE = { hjheinzfoods: "heinz", hjheinz: "heinz", };
 const raiz = (texto, sinGrupo) => {
   const r = normalizar(String(texto).replace(/[-–,\s]+a division of .*$/i, "")).split(" ")
     .filter((p) => !DE_EMPRESA.has(p) && !(sinGrupo && DE_GRUPO.has(p))).join("");
@@ -399,9 +404,12 @@ function filaDeSupermercado(s) {
 
 // Al escanear valen las coincidencias exactas de marca (sin contar tildes ni mayúsculas) y,
 // si no las hay, el nombre completo de la empresa o del supermercado. Nunca los parecidos.
-export function cruzarMarcas(marcas, filas, supers = []) {
+// Marcas de cosmética con una tocaya en alimentación que es de otra empresa: el chocolate Dove no es del jabón Dove.
+const TOCAYAS = new Set(["dove"]);
+export function cruzarMarcas(marcas, filas, supers = [], base = "") {
   return marcas.map((nombre) => {
-    const k = clave(nombre), corta = raiz(nombre), conSiglas = corta !== k;
+    const k = claveMarca(nombre), corta = raiz(nombre), conSiglas = corta !== k;
+    if (base === "food" && TOCAYAS.has(corta)) return { nombre, fila: null, orden: 9 };
     const exacta = filas.find((f) => clave(f.marca) === k);
     if (exacta) return { nombre, fila: exacta, orden: 0 };
     if (corta.length < 3) return { nombre, fila: null, orden: 9 };
@@ -460,16 +468,32 @@ export function plantasRegistradas(valor) {
   return [...vistas.values()];
 }
 
-// Foto de la parte delantera, preferiblemente la del envase español.
+// Open Food Facts guarda cada tipo de producto en una base hermana. Son del mismo proyecto y con la misma licencia.
+export const BASES = {
+  food: { nombre: "Open Food Facts", url: "https://world.openfoodfacts.org" },
+  beauty: { nombre: "Open Beauty Facts", url: "https://world.openbeautyfacts.org" },
+  petfood: { nombre: "Open Pet Food Facts", url: "https://world.openpetfoodfacts.org" },
+  product: { nombre: "Open Products Facts", url: "https://world.openproductsfacts.org" },
+};
+
+// Fotos: preferiblemente las del envase español, y solo si vienen de alguna de esas bases.
+const elegirIdioma = (porIdioma) => porIdioma?.es ?? Object.values(porIdioma ?? {})[0];
+function fotoDeLaBase(direccion) {
+  const url = enlaceSeguro(direccion);
+  return url && /^https:\/\/[a-z]+\.open(food|beauty|petfood|products)facts\.org$/.test(new URL(url).origin) ? url : "";
+}
 function fotoFrontal(p) {
   const frente = p.selected_images?.front ?? {};
-  const elegir = (porIdioma) => porIdioma?.es ?? Object.values(porIdioma ?? {})[0];
-  const url = enlaceSeguro(elegir(frente.small) ?? elegir(frente.display) ?? p.image_front_small_url);
-  return url && /^https:\/\/[a-z]+\.openfoodfacts\.org$/.test(new URL(url).origin) ? url : "";
+  return fotoDeLaBase(elegirIdioma(frente.small) ?? elegirIdioma(frente.display) ?? p.image_front_small_url);
 }
 
 // Traduce la respuesta de la API. Admite el formato v3 y el antiguo v2.
 export function leerRespuestaOFF(httpStatus, json) {
+  // No es comida, pero dice en qué base hermana está.
+  if (json?.result?.id === "product_found_with_a_different_product_type") {
+    const tipo = json.errors?.find((e) => e.field?.id === "product_type")?.field.value;
+    return Object.hasOwn(BASES, tipo ?? "") ? { tipo: "otra-base", base: tipo } : { tipo: "no-existe" };
+  }
   const fallo = json?.status === 0 || json?.status === "failure";
   if (httpStatus === 404 || (httpStatus === 200 && fallo && !json.product?.code)) return { tipo: "no-existe" };
   if (httpStatus === 429 || httpStatus === 503) return { tipo: "saturado" };
@@ -482,6 +506,8 @@ export function leerRespuestaOFF(httpStatus, json) {
     fabricado: listaTexto(p.manufacturing_places).split(", ").filter((x) => x && !/^q\d+$/i.test(x)).join(", "),
     plantas: plantasRegistradas(p.emb_codes),
     foto: fotoFrontal(p),
+    ingredientes: String(p.ingredients_text_es || p.ingredients_text || "").replace(/_/g, "").replace(/\s+/g, " ").trim(),
+    fotoIngredientes: fotoDeLaBase(elegirIdioma(p.selected_images?.ingredients?.display)),
     editado: p.last_modified_t ? new Date(p.last_modified_t * 1000).toISOString().slice(0, 10) : "",
   };
 }

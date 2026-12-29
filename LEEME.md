@@ -1,6 +1,9 @@
 # ¿Quién hay detrás?
 
-Web para móvil. Escaneas un producto o buscas una marca y ves qué empresa está detrás.
+Web para móvil con dos partes:
+
+- **Súper**: escaneas comida, bebida, cosmética o higiene, o buscas una marca, y ves qué empresa está detrás.
+- **Ropa**: copias la etiqueta de una prenda, o pegas el texto de un anuncio, y ves de qué está hecha, qué esperar y cómo cuidarla.
 
 ## Publicarla en GitHub Pages (gratis)
 
@@ -92,3 +95,14 @@ Guárdalo como CSV con el mismo nombre y súbelo a GitHub. Aquí también se mue
 - Open Food Facts permite 15 consultas de producto por minuto desde cada conexión. Si se superan, la web pide esperar un minuto.
 - Los avisos y las solicitudes te llegan por correo. No se guardan en ninguna lista.
 - El fabricante es un dato de la marca, no de cada producto. La ficha lo advierte.
+
+## Cosméticos e higiene
+
+El escáner pregunta primero a Open Food Facts. Si el código es de un cosmético o de otro producto, esa base lo dice y la web consulta a su hermana: Open Beauty Facts, Open Products Facts u Open Pet Food Facts. Los ingredientes solo aparecen si alguien los ha anotado allí.
+
+## La parte de ropa
+
+- `fibras.js` tiene los datos de cada fibra, sus fuentes y cómo se leen los textos. Las notas van de 1 (poco) a 4 (mucho). Si una fuente no dice algo, se deja sin poner y la web muestra «No lo hemos encontrado».
+- `ropa.js` tiene las pantallas.
+- En las mezclas se hace una media según el peso de cada fibra, y solo si se conoce el dato de al menos el 80 % de la prenda.
+- Los porcentajes se comprueban: si no suman 100, la web avisa.

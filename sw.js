@@ -1,7 +1,7 @@
 // Guarda la web en el móvil para que se abra y busque marcas sin conexión.
 // Con conexión siempre pide la versión más reciente.
-const CACHE = "web-v1";
-const ARCHIVOS = ["./", "app.js", "nucleo.js", "camara.js", "zxing.js", "zxing.wasm", "config.js", "ejemplos.js", "marcas.csv", "supermercados.csv",
+const CACHE = "web-v2";
+const ARCHIVOS = ["./", "app.js", "nucleo.js", "fibras.js", "ropa.js", "camara.js", "zxing.js", "zxing.wasm", "config.js", "ejemplos.js", "marcas.csv", "supermercados.csv",
   "estilos.css", "letra-500.woff2", "letra-700.woff2", "letra-800.woff2", "manifest.webmanifest", "icono-192.png"];
 const PESADOS = /\.(woff2|wasm)$/;
 
@@ -13,7 +13,7 @@ self.addEventListener("activate", (e) => {
 });
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  // Open Food Facts y el editor van siempre directos a la red.
+  // Las bases de productos y el editor van siempre directos a la red.
   if (e.request.method !== "GET" || url.origin !== location.origin || /\/(editor|pruebas)\b/.test(url.pathname)) return;
   const clave = e.request.mode === "navigate" ? new URL("./", self.registration.scope).href : url.origin + url.pathname;
   e.respondWith(responder(e, clave, url));

@@ -1,17 +1,17 @@
 import config from "./config.js";
 import { PRODUCTOS_EJEMPLO } from "./ejemplos.js";
 import {
-  ESTADOS, buscarMarcas, clave, cruzarMarcas, dato, decodificar, esEjemplo, fechaLarga, hoyISO,
+  BASES, ESTADOS, buscarMarcas, clave, cruzarMarcas, dato, decodificar, esEjemplo, fechaLarga, hoyISO,
   enlaceWikipedia, leerCodigo, leerCSV, leerRespuestaOFF, nombreVisible,
   buscarSupermercados, leerSupermercados, paisesDe, separarLista,
   nacionalidad, nacimiento, textoNacimiento, fraseDirectivo, lugarSede,
 } from "./nucleo.js";
 import { abrirCamara, leerFoto, precargarLector } from "./camara.js";
+import { crearRopa } from "./ropa.js";
 
 const app = document.getElementById("app");
 const anuncio = document.getElementById("anuncio");
 const esIPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-const URL_OFF = "https://world.openfoodfacts.org";
 
 let filas = [];
 let supers = [];
@@ -32,6 +32,12 @@ const TRAZOS = {
   luz: "M9 3h6v5l-1.5 2v11h-3V10L9 8zM12 13v2",
   sinred: "M4 4l16 16M5 12.5a10 10 0 0 1 4-2.4M19 12.5a10 10 0 0 0-5-2.7M8.5 16a5 5 0 0 1 6 0M12 19.5h.01",
   tienda: "M5 11v9h14v-9M5 4h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM10 20v-5h4v5",
+  carro: "M3 4h3l2.5 11h9L20 8H7M10 19.5h.01M16 19.5h.01",
+  camiseta: "M8 4 3 7l2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0Z",
+  etiqueta: "M4 4h8l8 8-8 8-8-8ZM8.5 8.5h.01",
+  pegar: "M9 3h6v4H9zM9 5H6v15h12V5h-3M9 12h6M9 16h4",
+  mas: "M12 5v14M5 12h14",
+  quitar: "M6 6l12 12M18 6 6 18",
   fuera: "M9 5H5v14h14v-4M13 5h6v6M19 5l-9 9",
 };
 function icono(nombre) {
@@ -112,26 +118,49 @@ function mostrar() {
   if (actual.c) return verProducto(actual.c);
   if (actual.m) return verMarca(actual.m);
   if (actual.s) return verSupermercado(actual.s);
-  ({ escanear: verEscaner, buscar: verBuscador, codigo: verTeclado, info: verInfo, supermercados: verSupermercados, mensaje: verMensaje }[actual.v] ?? verInicio)();
+  ({ escanear: verEscaner, buscar: verBuscador, codigo: verTeclado, info: verInfo, supermercados: verSupermercados, mensaje: verMensaje,
+    etiqueta: ropa.verEtiqueta, pegar: ropa.verPegar, prenda: () => ropa.verPrenda(actual), fibras: ropa.verFibras, fibra: () => ropa.verFibra(actual) }[actual.v] ?? verInicio)();
 }
 
 // ---------- Inicio ----------
 
+// Dos puertas: el súper y la ropa. Se abre por la última que usaste en este móvil.
+const PUERTAS = { super: ["Súper", "carro"], ropa: ["Ropa", "camiseta"] };
+function puertaActual() {
+  if (Object.hasOwn(PUERTAS, actual.z ?? "")) return actual.z;
+  try { return localStorage.getItem("puerta") === "ropa" ? "ropa" : "super"; } catch { return "super"; }
+}
 function verInicio() {
-  pintar("inicio",
-    h("div", { class: "barras", "aria-hidden": "true" },
+  const puerta = puertaActual(), esRopa = puerta === "ropa";
+  const cambiar = (z) => {
+    try { localStorage.setItem("puerta", z); } catch { /* solo se pierde la costumbre */ }
+    ir({ z }, { sustituir: true });
+    app.querySelector("[aria-current]")?.focus({ preventScroll: true });
+  };
+  const deInfo = h("button", { class: "texto", type: "button", onclick: () => ir({ v: "info" }) }, "De dónde salen los datos");
+  pintar(`inicio ${puerta}`,
+    esRopa ? h("div", { class: "tela", "aria-hidden": "true" }) : h("div", { class: "barras", "aria-hidden": "true" },
       [3, 1, 2, 1, 1, 4, 1, 2, 3, 1, 1, 2, 4, 1, 2, 1, 3, 1, 2, 2, 1, 4, 1, 1, 3, 2, 1, 2].map((n) => h("i", { class: `b${n}` }))),
     h("main", {},
-      h("h1", {}, config.nombre),
-      h("p", {}, "Escanea un producto o busca una marca y mira a qué empresa pertenece."),
-      avisoSinRed("Puedes buscar marcas. Para escanear productos hace falta conexión.")),
+      h("h1", {}, esRopa ? "¿De qué está hecha?" : config.nombre),
+      h("p", {}, esRopa ? "Copia la etiqueta de una prenda y mira si abriga, si hace bolitas y cómo se lava."
+        : "Escanea comida, bebida o cosmética y mira a qué empresa pertenece."),
+      !esRopa && avisoSinRed("Puedes buscar marcas. Para escanear productos hace falta conexión.")),
     h("nav", { class: "acciones", "aria-label": "Empezar" },
-      boton("Escanear producto", () => ir({ v: "escanear" }), { clase: "principal enorme", ic: "barras" }),
-      h("div", { class: "pareja" },
-        boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "claro", ic: "lupa" }),
-        boton("Supermercados", () => ir({ v: "supermercados" }), { clase: "claro", ic: "tienda" })),
-      boton("Escribir código", () => ir({ v: "codigo" }), { clase: "claro bajo", ic: "teclado" }),
-      h("button", { class: "texto", type: "button", onclick: () => ir({ v: "info" }) }, "De dónde salen los datos")));
+      h("div", { class: "puertas" }, Object.entries(PUERTAS).map(([z, [texto, ic]]) =>
+        h("button", { type: "button", "aria-current": z === puerta && "page", onclick: () => cambiar(z) }, icono(ic), h("span", {}, texto)))),
+      ...(esRopa ? [
+        boton("Escribir la etiqueta", ropa.empezar, { clase: "principal enorme", ic: "etiqueta" }),
+        h("div", { class: "pareja" },
+          boton("Pegar un anuncio", () => ir({ v: "pegar" }), { clase: "claro", ic: "pegar" }),
+          boton("Ver las fibras", () => ir({ v: "fibras" }), { clase: "claro", ic: "camiseta" })),
+      ] : [
+        boton("Escanear producto", () => ir({ v: "escanear" }), { clase: "principal enorme", ic: "barras" }),
+        h("div", { class: "pareja" },
+          boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "claro", ic: "lupa" }),
+          boton("Supermercados", () => ir({ v: "supermercados" }), { clase: "claro", ic: "tienda" })),
+        boton("Escribir código", () => ir({ v: "codigo" }), { clase: "claro bajo", ic: "teclado" }),
+      ]), deInfo));
 }
 const avisoSinRed = (texto) => navigator.onLine ? null
   : h("p", { class: "sinred" }, icono("sinred"), h("span", {}, h("strong", {}, "Sin conexión. "), texto));
@@ -317,18 +346,28 @@ async function consultarProducto(codigo) {
   }
   if (memoria.has(codigo)) return memoria.get(codigo);
   if (!navigator.onLine) return { tipo: "sin-red" };
-  const corte = new AbortController();
-  const reloj = setTimeout(() => corte.abort(), 10000);
   try {
-    const campos = "code,product_name,product_name_es,brands,manufacturing_places,emb_codes,selected_images,image_front_small_url,last_modified_t";
-    const r = await fetch(`${URL_OFF}/api/v3/product/${codigo}?fields=${campos}`, { signal: corte.signal });
-    const resultado = leerRespuestaOFF(r.status, await r.json().catch(() => null));
-    if (resultado.tipo === "encontrado") memoria.set(codigo, resultado);
+    let base = "food", resultado = await pedir(base, codigo);
+    // Champús, cremas o limpieza: la propia base dice en cuál de sus hermanas está.
+    if (resultado.tipo === "otra-base" && resultado.base !== base) resultado = await pedir(base = resultado.base, codigo);
+    if (resultado.tipo === "otra-base") resultado = { tipo: "fallo" };
+    if (resultado.tipo === "encontrado") memoria.set(codigo, resultado = { ...resultado, base });
     return resultado;
   } catch {
     return { tipo: navigator.onLine ? "fallo" : "sin-red" };
+  }
+}
+const CAMPOS = "code,product_name,product_name_es,brands,manufacturing_places,emb_codes,selected_images,image_front_small_url,ingredients_text,ingredients_text_es,last_modified_t";
+async function pedir(base, codigo) {
+  const corte = new AbortController();
+  const reloj = setTimeout(() => corte.abort(), 10000);
+  try {
+    const r = await fetch(`${BASES[base].url}/api/v3/product/${codigo}?fields=${CAMPOS}`, { signal: corte.signal });
+    return leerRespuestaOFF(r.status, await r.json().catch(() => null));
   } finally { clearTimeout(reloj); }
 }
+const baseDe = (origen) => BASES[origen.base] ?? BASES.food;
+const paginaDe = (origen) => enlace(baseDe(origen).nombre, `${baseDe(origen).url}/product/${origen.codigo}`);
 
 async function verProducto(texto) {
   const mio = turno;
@@ -339,19 +378,19 @@ async function verProducto(texto) {
   if (mio !== turno) return;
 
   if (r.tipo === "encontrado") {
-    const cruce = cruzarMarcas(r.marcas, filas, supers);
+    const cruce = cruzarMarcas(r.marcas, filas, supers, r.base);
     const principal = cruce.filter((x) => x.fila).sort((a, b) => a.orden - b.orden)[0];
     const origen = { codigo, ...r };
     if (principal) return pintarFicha(principal.fila, { ...origen, empresa: principal.empresa }, cruce.filter((x) => x !== principal && x.fila?.marca !== principal.fila.marca));
     if (r.marcas.length) return pintarDesconocida(r.marcas, origen);
     return pantalla("Este producto no tiene marca anotada",
-      ["Open Food Facts lo conoce, pero no indica la marca. Mírala en el envase y búscala por nombre."],
+      [`${baseDe(r).nombre} lo conoce, pero no indica la marca. Mírala en el envase y búscala por nombre.`],
       boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "linea" }), escaneado(origen), fuenteProducto(origen));
   }
   const reintentar = boton("Reintentar", () => mostrar(), { clase: "linea" });
   if (r.tipo === "no-existe") {
     return pantalla("No encontramos este código",
-      [`El código ${codigo} no está en Open Food Facts, la base de datos de productos que usamos.`, "Mira la marca en el envase y búscala por nombre."],
+      [`El código ${codigo} no está en Open Food Facts ni en sus bases de cosmética e higiene, que son las que usamos.`, "Mira la marca en el envase y búscala por nombre."],
       boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "linea" }),
       r.ejemplo && h("p", { class: "nota" }, "Código de EJEMPLO: simula un producto que no existe."));
   }
@@ -376,9 +415,24 @@ function fuenteProducto(origen) {
   return h("section", { class: "fuente" },
     h("h2", {}, "Producto"),
     h("p", {}, origen.producto || "Sin nombre anotado", origen.marcas.length ? `. Marca: ${origen.marcas.join(", ")}` : ""),
-    h("p", { class: "nota" }, "Fuente: ", enlace("Open Food Facts", `${URL_OFF}/product/${origen.codigo}`),
+    h("p", { class: "nota" }, "Fuente: ", paginaDe(origen),
       ` (licencia ODbL). Consultado el ${fechaLarga(hoyISO())}.`, origen.editado && ` Editado allí el ${fechaLarga(origen.editado)}.`,
-      origen.foto && [" Foto: colaboradores de Open Food Facts, ", enlace("CC BY-SA", "https://creativecommons.org/licenses/by-sa/3.0/deed.es"), "."]));
+      origen.foto && [` Foto: colaboradores de ${baseDe(origen).nombre}, `, enlace("CC BY-SA", "https://creativecommons.org/licenses/by-sa/3.0/deed.es"), "."]));
+}
+
+// Ingredientes anotados por usuarios. Si no están, se dice: nunca se suponen.
+function ingredientes(origen) {
+  if (origen.ejemplo) return null;
+  const aviso = h("p", { class: "nota" }, "Sin verificar: los han anotado usuarios de ", paginaDe(origen), ". Si tienes alergia o intolerancia, fíate solo del envase.");
+  if (origen.ingredientes) {
+    return h("details", { class: "plegable" }, h("summary", {}, "Ingredientes"), h("p", { class: "ingredientes" }, origen.ingredientes), aviso);
+  }
+  if (origen.fotoIngredientes) {
+    return h("details", { class: "plegable" }, h("summary", {}, "Foto de los ingredientes"),
+      h("img", { src: origen.fotoIngredientes, alt: "Foto de la lista de ingredientes del envase", loading: "lazy", class: "ancha" }), aviso);
+  }
+  return h("section", { class: "fuente" }, h("h2", {}, "Ingredientes"),
+    h("p", { class: "estado no_encontrado" }, ESTADOS.no_encontrado), h("p", { class: "nota" }, "Nadie los ha anotado todavía. Míralos en el envase."));
 }
 
 // ---------- Ficha de marca ----------
@@ -399,7 +453,7 @@ const notaFuente = (d) => h("span", { class: "nota" },
 // Dónde se fabrica: primero lo que se sabe de este producto; si no, lo que dice la tabla.
 function filaFabricacion(origen, general) {
   const lineas = [];
-  const deOFF = () => h("span", { class: "nota" }, "Sin verificar: lo han anotado usuarios de ", enlace("Open Food Facts", `${URL_OFF}/product/${origen.codigo}`), ". Compruébalo en el envase.");
+  const deOFF = () => h("span", { class: "nota" }, "Sin verificar: lo han anotado usuarios de ", paginaDe(origen), ". Compruébalo en el envase.");
   if (origen?.fabricado) {
     const paises = paisesDe(origen.fabricado);
     lineas.push(h("strong", {}, paises.join(", ") || origen.fabricado),
@@ -496,6 +550,7 @@ function pintarFicha(fila, origen = null, otras = []) {
         filaDato("Sede", sede, lugar ? "" : "No hemos encontrado la ciudad.", lugar),
         filaDato("Quién la dirige", directivo, "", fila.directivo_cargo, undefined, { nac, nace }),
         filaDato("Fabricante", fabricante, origen ? "Dato general de la marca. Puede variar según el producto: compruébalo en el envase." : "Puede variar según el producto.")),
+      origen && ingredientes(origen),
       dondeSeVende(fila),
       masInformacion(fila, grupo),
       origen && fuenteProducto(origen),
@@ -519,6 +574,7 @@ function pintarDesconocida(marcas, origen) {
         h("p", { class: "nota" }, "Pueden no tener relación con este producto."),
         h("ul", { class: "lista" }, parecidas.map(({ fila }) => h("li", {}, h("button", { type: "button", onclick: () => ir({ m: clave(fila.marca) }) }, h("strong", {}, nombreVisible(fila.marca))))))),
       h("dl", { class: "datos" }, filaFabricacion(origen, null)),
+      ingredientes(origen),
       fuenteProducto(origen)),
     barraHabitual());
 }
@@ -668,6 +724,7 @@ function verInfo() {
       h("h2", {}, "Los productos"),
       h("p", {}, "El nombre y la marca de cada producto vienen de ", enlace("Open Food Facts", "https://es.openfoodfacts.org"),
         ", una base de datos abierta y colaborativa, disponible bajo la ", enlace("licencia ODbL", "https://opendatacommons.org/licenses/odbl/1-0/"), ". Las fotos son de sus colaboradores, con licencia ", enlace("CC BY-SA", "https://creativecommons.org/licenses/by-sa/3.0/deed.es"), ". Puede contener errores."),
+      h("p", {}, "Los cosméticos y productos de higiene están en ", enlace("Open Beauty Facts", "https://es.openbeautyfacts.org"), " y ", enlace("Open Products Facts", "https://es.openproductsfacts.org"), ", del mismo proyecto y con las mismas licencias. Ahí faltan muchos ingredientes por anotar."),
       h("h2", {}, "Las empresas"),
       h("p", {}, "Los datos de las marcas y de los supermercados son listas propias. Cada dato lleva su fuente, la fecha en que se comprobó y uno de estos estados:"),
       h("ul", { class: "leyenda" },
@@ -680,12 +737,17 @@ function verInfo() {
       h("p", {}, "La empresa puede tener la sede en un país y fabricar en otro. Por eso son dos datos separados."),
       h("h2", {}, "El código de barras y el país"),
       h("p", {}, "Los primeros números del código de barras no indican dónde se ha fabricado un producto. Por eso esta web nunca deduce de ellos el país."),
+      h("h2", {}, "La ropa"),
+      h("p", {}, "Lo que decimos de una prenda sale de la etiqueta que escribes y de tablas técnicas sobre cada fibra, con su enlace. No podemos comprobar si la etiqueta dice la verdad. En las mezclas hacemos una media según el peso de cada fibra: es una orientación nuestra, no una prueba de laboratorio."),
+      h("p", {}, "La ley europea obliga a poner en la etiqueta todas las fibras y sus porcentajes, de mayor a menor. ", enlace("Leer la norma", "https://eur-lex.europa.eu/eli/reg/2011/1007/oj/spa"), "."),
       h("h2", {}, "Tu privacidad"),
-      h("p", {}, "No hay cuentas ni publicidad. La imagen de la cámara se analiza en tu móvil y no se envía. Al buscar un producto, su código se consulta en Open Food Facts.")),
+      h("p", {}, "No hay cuentas ni publicidad. La imagen de la cámara se analiza en tu móvil y no se envía. Al buscar un producto, su código se consulta en Open Food Facts y sus bases hermanas. Lo que escribes de tu ropa no sale del móvil.")),
     barraHabitual("Escanear"));
 }
 
 // ---------- Arranque ----------
+
+const ropa = crearRopa({ h, icono, boton, enlace, pintar, cabecera, barra, ir, respuesta, linea, fechaLarga });
 
 const cargarTabla = () => Promise.all([cargarMarcas(), cargarSupers()]);
 async function cargarMarcas() {
