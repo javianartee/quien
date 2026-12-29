@@ -44,7 +44,7 @@ export function distancia(a, b) {
 // Busca por nombre de marca. "aproximado" indica que hubo que tolerar una errata.
 // Otras formas de escribir una marca, ya sin espacios ni tildes.
 const OTRA_FORMA = { headandshoulders: "headyshoulders", headshoulders: "headyshoulders", hys: "headyshoulders", hs: "headyshoulders", johnsonsbaby: "johnsons",
-  maybellinenewyork: "maybelline", garnierfructis: "garnier", fructis: "garnier", elseve: "elvive", lorealelvive: "elvive", lorealpariselvive: "elvive", dovemencare: "dove", dovemenycare: "dove", niveamen: "nivea", niveasun: "nivea", sanexmen: "sanex" };
+  maybellinenewyork: "maybelline", handm: "hym", hm: "hym", canda: "cya", ca: "cya", pullandbear: "pullybear", jackandjones: "jackyjones", andotherstories: "yotherstories", otherstories: "yotherstories", tnf: "thenorthface", garnierfructis: "garnier", fructis: "garnier", elseve: "elvive", lorealelvive: "elvive", lorealpariselvive: "elvive", dovemencare: "dove", dovemenycare: "dove", niveamen: "nivea", niveasun: "nivea", sanexmen: "sanex" };
 const claveMarca = (texto) => { const k = clave(texto); return Object.hasOwn(OTRA_FORMA, k) ? OTRA_FORMA[k] : k; };
 
 export function buscarMarcas(consulta, filas, limite = 12) {
@@ -152,6 +152,8 @@ export const COLUMNAS = [
   "sede_ciudad", "sede_region",
   // Opcional: artículo de Wikipedia sobre la empresa.
   "wikipedia",
+  // Opcionales: «Ropa» para las marcas y tiendas de moda; quién es el dueño de la empresa; y cuánta gente compra en ella en España.
+  "seccion", "propietario", "propietario_fuente", "compradores", "compradores_fuente",
 ];
 export const OBLIGATORIAS = COLUMNAS.slice(0, 7);
 
@@ -269,6 +271,19 @@ export function nacionalidad(fila) {
 // Ciudad y comunidad autónoma de la sede: solo si la sede está confirmada.
 export const lugarSede = (fila) => (dato(fila, "sede").valor ? [fila.sede_ciudad, fila.sede_region].map((x) => (x ?? "").trim()).filter(Boolean).join(", ") : "");
 
+export const esRopa = (fila) => clave(fila.seccion) === "ropa";
+// Datos sueltos con su propia fuente: el dueño y los compradores. Sin ella no se enseñan.
+export function conFuentePropia(fila, campo) {
+  const valor = (fila[campo] ?? "").trim(), fuente = enlaceSeguro(fila[campo + "_fuente"]), fecha = leerFecha(fila.fecha);
+  return valor && fuente && fecha ? { estado: "confirmado", valor, fuente, fecha } : { estado: "no_encontrado", valor: "", fuente: "", fecha };
+}
+// «10,1 millones en 2025» o «6.ª en 2022». Primero quien tiene cifra; después, por puesto y año.
+export function ordenCompradores(fila) {
+  const t = conFuentePropia(fila, "compradores").valor, n = Number.parseFloat(t.replace(",", "."));
+  if (!n) return Infinity;
+  return /mill/i.test(t) ? -n : n + (3000 - Number(t.match(/\d{4}/)?.[0] ?? 0)) * 100;
+}
+
 // Cuándo y dónde nació quien dirige la empresa. También necesita su propia fuente.
 export function nacimiento(fila) {
   const fuente = enlaceSeguro(fila.directivo_nacimiento_fuente), hay = dato(fila, "directivo").valor && fuente;
@@ -361,6 +376,9 @@ export function revisarFila(fila, todas = []) {
   if ((fila.directivo_nacimiento || fila.directivo_lugar_nacimiento) && !fila.directivo) p.push("Has escrito un nacimiento, pero falta el nombre de la persona.");
   else if ((fila.directivo_nacimiento || fila.directivo_lugar_nacimiento) && !enlaceSeguro(fila.directivo_nacimiento_fuente)) p.push("Falta un enlace válido a la fuente del nacimiento. No se mostrará.");
   if ((fila.sede_ciudad || fila.sede_region) && !fila.pais_sede) p.push("Has escrito la ciudad de la sede, pero falta el país.");
+  if (fila.propietario && !enlaceSeguro(fila.propietario_fuente)) p.push("Falta un enlace válido a la fuente del dueño. No se mostrará.");
+  if (fila.compradores && !enlaceSeguro(fila.compradores_fuente)) p.push("Falta un enlace válido a la fuente de los compradores. No se mostrará.");
+  if (fila.seccion && !esRopa(fila)) p.push("La sección debe estar vacía o ser: Ropa.");
   if (fila.wikipedia && !enlaceWikipedia(fila.wikipedia)) p.push("El enlace de Wikipedia no es válido.");
   return [...new Set(p.map((t) => t.replace(/\bde el /g, "del ")))];
 }
@@ -388,7 +406,7 @@ const raiz = (texto, sinGrupo) => {
 
 // De una fila, solo lo que vale para toda la empresa y no para una marca concreta.
 const soloEmpresa = (fila, marca) => ({ ...Object.fromEntries(COLUMNAS.map((c) => [c, ""])),
-  ...Object.fromEntries(Object.entries(fila).filter(([c]) => !/^(fabricante|fabricado)/.test(c))), marca });
+  ...Object.fromEntries(Object.entries(fila).filter(([c]) => !/^(fabricante|fabricado|seccion|compradores)/.test(c))), marca });
 
 function filaDeSupermercado(s) {
   const { grupo, sede, directivo_grupo: jefe, directivo } = s.datos, d = jefe?.valor ? jefe : directivo;
@@ -405,7 +423,8 @@ function filaDeSupermercado(s) {
 // Al escanear valen las coincidencias exactas de marca (sin contar tildes ni mayúsculas) y,
 // si no las hay, el nombre completo de la empresa o del supermercado. Nunca los parecidos.
 // Marcas de cosmética con una tocaya en alimentación que es de otra empresa: el chocolate Dove no es del jabón Dove.
-const TOCAYAS = new Set(["dove"]);
+// Lo mismo con nombres de ropa que también son palabras corrientes, como Mango u Only.
+const TOCAYAS = new Set(["dove", "mango", "only", "cos", "weekday", "puma", "vans", "fifty", "zara", "springfield", "mayoral", "sprinter", "hackett"]);
 export function cruzarMarcas(marcas, filas, supers = [], base = "") {
   return marcas.map((nombre) => {
     const k = claveMarca(nombre), corta = raiz(nombre), conSiglas = corta !== k;

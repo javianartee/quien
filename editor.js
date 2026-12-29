@@ -63,6 +63,11 @@ const AYUDA = {
   directivo_lugar_nacimiento: ["Lugar de nacimiento (opcional)", "Por ejemplo: Valencia."],
   directivo_nacimiento_fuente: ["Enlace a la página que dice el nacimiento", "Sin este enlace, no se mostrará."],
   wikipedia: ["Artículo de Wikipedia (opcional)", "Sobre la empresa. Empieza por https://es.wikipedia.org/"],
+  seccion: ["Sección (opcional)", "Escribe Ropa si es una marca o tienda de moda. Vacío para lo demás."],
+  propietario: ["Dueño de la empresa (opcional)", "Por ejemplo: Familia Mulliez."],
+  propietario_fuente: ["Enlace a la página que dice quién es el dueño", "Sin este enlace, no se mostrará."],
+  compradores: ["Compradores en España (opcional)", "Por ejemplo: 10,1 millones en 2025, o 6.ª en 2022."],
+  compradores_fuente: ["Enlace a la página que da los compradores", "Sin este enlace, no se mostrará."],
   estado: ["Estado", ""], fuente: ["Enlace a la fuente", "La página donde lo has comprobado. Empieza por https://"], fecha: ["Fecha de comprobación", ""],
 };
 function campo(columna, valor) {
@@ -88,7 +93,7 @@ function abrir(i) {
   };
   $("titulo-ficha").textContent = i < 0 ? "Nueva marca" : nombreVisible(fila.marca) || "Marca";
   $("campos").replaceChildren(
-    ...["marca", "grupo", "pais_sede", "sede_ciudad", "sede_region", "fabricante", "fabricado_en", "directivo", "directivo_cargo", "directivo_nacionalidad", "directivo_nacionalidad_fuente", "directivo_nacimiento", "directivo_lugar_nacimiento", "directivo_nacimiento_fuente", "estado", "fuente", "fecha", "wikipedia"].map((c) => campo(c, fila[c])),
+    ...["marca", "grupo", "pais_sede", "sede_ciudad", "sede_region", "fabricante", "fabricado_en", "directivo", "directivo_cargo", "directivo_nacionalidad", "directivo_nacionalidad_fuente", "directivo_nacimiento", "directivo_lugar_nacimiento", "directivo_nacimiento_fuente", "estado", "fuente", "fecha", "wikipedia", "seccion", "propietario", "propietario_fuente", "compradores", "compradores_fuente"].map((c) => campo(c, fila[c])),
     extra("La sede tiene otro estado, fuente o fecha", "sede_"),
     extra("El fabricante tiene otro estado, fuente o fecha", "fabricante_"),
     extra("El lugar de fabricación tiene otro estado, fuente o fecha", "fabricado_"),
@@ -119,12 +124,12 @@ $("formulario").addEventListener("submit", (e) => {
   if (!clave(fila.marca)) { e.preventDefault(); revisarFormulario(); return $("c-marca").focus(); }
   const antes = editando < 0 ? null : filas[editando];
   if (editando < 0) filas.push(fila); else filas[editando] = fila;
-  // Quien dirige una empresa es el mismo en todas sus marcas: se cambia en todas a la vez.
+  // Quien dirige una empresa suele ser el mismo en todas sus marcas: se cambia a la vez en las que tenían a la misma persona.
   const DIRECCION = COLUMNAS.filter((c) => c.startsWith("directivo"));
   let otras = 0;
   if (fila.directivo && fila.grupo && DIRECCION.some((c) => fila[c] !== (antes?.[c] ?? ""))) {
     filas = filas.map((f) => {
-      if (f === fila || clave(f.grupo) !== clave(fila.grupo)) return f;
+      if (f === fila || clave(f.grupo) !== clave(fila.grupo) || (antes?.directivo && clave(f.directivo) !== clave(antes.directivo))) return f;
       otras++;
       return { ...f, ...Object.fromEntries(DIRECCION.map((c) => [c, fila[c]])) };
     });

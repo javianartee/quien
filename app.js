@@ -5,6 +5,7 @@ import {
   enlaceWikipedia, leerCodigo, leerCSV, leerRespuestaOFF, nombreVisible,
   buscarSupermercados, leerSupermercados, paisesDe, separarLista,
   nacionalidad, nacimiento, textoNacimiento, fraseDirectivo, lugarSede,
+  esRopa, conFuentePropia, ordenCompradores,
 } from "./nucleo.js";
 import { abrirCamara, leerFoto, precargarLector } from "./camara.js";
 import { crearRopa } from "./ropa.js";
@@ -118,7 +119,7 @@ function mostrar() {
   if (actual.c) return verProducto(actual.c);
   if (actual.m) return verMarca(actual.m);
   if (actual.s) return verSupermercado(actual.s);
-  ({ escanear: verEscaner, buscar: verBuscador, codigo: verTeclado, info: verInfo, supermercados: verSupermercados, mensaje: verMensaje,
+  ({ escanear: verEscaner, buscar: verBuscador, codigo: verTeclado, info: verInfo, supermercados: verSupermercados, moda: verModa, mensaje: verMensaje,
     etiqueta: ropa.verEtiqueta, pegar: ropa.verPegar, prenda: () => ropa.verPrenda(actual), fibras: ropa.verFibras, fibra: () => ropa.verFibra(actual) }[actual.v] ?? verInicio)();
 }
 
@@ -131,7 +132,7 @@ function puertaActual() {
   try { return localStorage.getItem("puerta") === "ropa" ? "ropa" : "super"; } catch { return "super"; }
 }
 function verInicio() {
-  const puerta = puertaActual(), esRopa = puerta === "ropa";
+  const puerta = puertaActual(), deRopa = puerta === "ropa";
   const cambiar = (z) => {
     try { localStorage.setItem("puerta", z); } catch { /* solo se pierde la costumbre */ }
     ir({ z }, { sustituir: true });
@@ -139,21 +140,22 @@ function verInicio() {
   };
   const deInfo = h("button", { class: "texto", type: "button", onclick: () => ir({ v: "info" }) }, "De dónde salen los datos");
   pintar(`inicio ${puerta}`,
-    esRopa ? h("div", { class: "tela", "aria-hidden": "true" }) : h("div", { class: "barras", "aria-hidden": "true" },
+    deRopa ? h("div", { class: "tela", "aria-hidden": "true" }) : h("div", { class: "barras", "aria-hidden": "true" },
       [3, 1, 2, 1, 1, 4, 1, 2, 3, 1, 1, 2, 4, 1, 2, 1, 3, 1, 2, 2, 1, 4, 1, 1, 3, 2, 1, 2].map((n) => h("i", { class: `b${n}` }))),
     h("main", {},
-      h("h1", {}, esRopa ? "¿De qué está hecha?" : config.nombre),
-      h("p", {}, esRopa ? "Copia la etiqueta de una prenda y mira si abriga, si hace bolitas y cómo se lava."
+      h("h1", {}, deRopa ? "¿De qué está hecha?" : config.nombre),
+      h("p", {}, deRopa ? "Copia la etiqueta de una prenda o busca su marca."
         : "Escanea comida, bebida o cosmética y mira a qué empresa pertenece."),
-      !esRopa && avisoSinRed("Puedes buscar marcas. Para escanear productos hace falta conexión.")),
+      !deRopa && avisoSinRed("Puedes buscar marcas. Para escanear productos hace falta conexión.")),
     h("nav", { class: "acciones", "aria-label": "Empezar" },
       h("div", { class: "puertas" }, Object.entries(PUERTAS).map(([z, [texto, ic]]) =>
         h("button", { type: "button", "aria-current": z === puerta && "page", onclick: () => cambiar(z) }, icono(ic), h("span", {}, texto)))),
-      ...(esRopa ? [
+      ...(deRopa ? [
         boton("Escribir la etiqueta", ropa.empezar, { clase: "principal enorme", ic: "etiqueta" }),
         h("div", { class: "pareja" },
-          boton("Pegar un anuncio", () => ir({ v: "pegar" }), { clase: "claro", ic: "pegar" }),
-          boton("Ver las fibras", () => ir({ v: "fibras" }), { clase: "claro", ic: "camiseta" })),
+          boton("Marcas y tiendas", () => ir({ v: "moda" }), { clase: "claro", ic: "tienda" }),
+          boton("Pegar un anuncio", () => ir({ v: "pegar" }), { clase: "claro", ic: "pegar" })),
+        boton("Ver las fibras", () => ir({ v: "fibras" }), { clase: "claro bajo", ic: "camiseta" }),
       ] : [
         boton("Escanear producto", () => ir({ v: "escanear" }), { clase: "principal enorme", ic: "barras" }),
         h("div", { class: "pareja" },
@@ -297,7 +299,7 @@ function verBuscador() {
     h("li", {}, h("button", { type: "button", onclick: () => ir({ m: clave(fila.marca) }) },
       h("strong", {}, nombreVisible(fila.marca)),
       h("span", {}, dato(fila, "grupo").valor || ESTADOS[dato(fila, "grupo").estado]),
-      esEjemplo(fila.marca) && h("em", { class: "etiqueta" }, "Ejemplo")))));
+      (esEjemplo(fila.marca) || esRopa(fila)) && h("em", { class: "etiqueta" }, esRopa(fila) ? "Ropa" : "Ejemplo")))));
   const actualizar = () => {
     const texto = entrada.value.trim();
     if (!tablaDisponible && !filas.length) {
@@ -305,7 +307,7 @@ function verBuscador() {
         h("p", {}, "Comprueba tu conexión."), boton("Reintentar", async () => { await cargarTabla(); actualizar(); }, { clase: "linea" }));
     }
     if (!clave(texto)) {
-      const primeras = [...filas].sort((a, b) => a.marca.localeCompare(b.marca, "es")).slice(0, 8).map((fila) => ({ fila }));
+      const primeras = filas.filter((f) => !esRopa(f)).sort((a, b) => a.marca.localeCompare(b.marca, "es")).slice(0, 8).map((fila) => ({ fila }));
       return resultados.replaceChildren(...(primeras.length
         ? [h("h2", {}, filas.length > 8 ? "Algunas marcas" : "Marcas disponibles"), lista(primeras)]
         : [h("p", {}, "Todavía no hay marcas en la lista.")]));
@@ -451,7 +453,7 @@ const notaFuente = (d) => h("span", { class: "nota" },
   d.fecha ? `Comprobado el ${fechaLarga(d.fecha)}.` : "Sin fecha de comprobación.");
 
 // Dónde se fabrica: primero lo que se sabe de este producto; si no, lo que dice la tabla.
-function filaFabricacion(origen, general) {
+function filaFabricacion(origen, general, pista = "Mira en el envase «Fabricado en» o el óvalo con las letras del país.") {
   const lineas = [];
   const deOFF = () => h("span", { class: "nota" }, "Sin verificar: lo han anotado usuarios de ", paginaDe(origen), ". Compruébalo en el envase.");
   if (origen?.fabricado) {
@@ -474,7 +476,7 @@ function filaFabricacion(origen, general) {
   } else {
     const estado = general?.estado ?? "no_encontrado";
     lineas.push(h("span", { class: `estado ${estado}` }, ESTADOS[estado]),
-      h("span", { class: "nota" }, "Mira en el envase «Fabricado en» o el óvalo con las letras del país."),
+      h("span", { class: "nota" }, pista),
       general?.estado === "no_publica" && notaFuente(general));
   }
   return h("div", {}, h("dt", {}, "Dónde se fabrica"), h("dd", {}, lineas.filter(Boolean)));
@@ -531,6 +533,7 @@ function pintarFicha(fila, origen = null, otras = []) {
   const grupo = dato(fila, "grupo"), sede = dato(fila, "sede"), fabricante = dato(fila, "fabricante"), directivo = dato(fila, "directivo"), nac = nacionalidad(fila), nace = nacimiento(fila), lugar = lugarSede(fila);
   // Si solo se conoce a quien manda en España, la frase lo dice.
   const soloEspana = /\bEspaña\b/.test(fila.directivo_cargo) && clave(sede.valor) !== "espana";
+  const deRopa = esRopa(fila), dueno = conFuentePropia(fila, "propietario"), compran = conFuentePropia(fila, "compradores");
   const textoGrupo = grupo.valor || { no_publica: "La empresa no publica a qué grupo pertenece", no_encontrado: "No hemos encontrado a qué grupo pertenece" }[grupo.estado];
   const textoSede = sede.valor ? `Sede en ${sede.valor}`
     : !grupo.valor ? "" : sede.estado === "no_publica" ? "No publica dónde está su sede" : "No hemos encontrado su sede";
@@ -545,12 +548,16 @@ function pintarFicha(fila, origen = null, otras = []) {
       [fraseDirectivo(directivo.valor, fila.directivo_cargo, nac.valor, soloEspana ? "En España la dirige" : "La dirige", nace)]),
       origen?.empresa && h("p", { class: "nota" }, "Este producto lleva anotado el nombre de la empresa, no el de la marca."),
       h("dl", { class: "datos" },
-        filaFabricacion(origen, dato(fila, "fabricado")),
+        deRopa && compran.valor && filaDato("Compradores en España", compran, /mill/i.test(compran.valor)
+          ? "Personas que compraron ropa ahí al menos una vez ese año. No son prendas ni dinero." : "Puesto entre las tiendas de ropa con más compradores."),
+        filaFabricacion(origen, dato(fila, "fabricado"), deRopa ? "Míralo en la etiqueta cosida de la prenda, donde pone «Made in» o «Fabricado en»." : undefined),
         filaDato("Grupo", grupo),
+        dueno.valor && filaDato("De quién es", dueno),
         filaDato("Sede", sede, lugar ? "" : "No hemos encontrado la ciudad.", lugar),
         filaDato("Quién la dirige", directivo, "", fila.directivo_cargo, undefined, { nac, nace }),
-        filaDato("Fabricante", fabricante, origen ? "Dato general de la marca. Puede variar según el producto: compruébalo en el envase." : "Puede variar según el producto.")),
+        !(deRopa && !fabricante.valor) && filaDato("Fabricante", fabricante, origen ? "Dato general de la marca. Puede variar según el producto: compruébalo en el envase." : "Puede variar según el producto.")),
       origen && ingredientes(origen),
+      deRopa && hermanas(fila),
       dondeSeVende(fila),
       masInformacion(fila, grupo),
       origen && fuenteProducto(origen),
@@ -559,7 +566,8 @@ function pintarFicha(fila, origen = null, otras = []) {
           ? h("button", { type: "button", onclick: () => ir({ m: clave(f.marca) }) }, h("strong", {}, nombre), h("span", {}, "Ver ficha"))
           : h("p", {}, h("strong", {}, nombre), h("span", {}, f ? dato(f, "grupo").valor : "Aún no está en la lista")))))),
       boton("Avisar de un error", () => ir({ v: "mensaje", tipo: "error", marca, ...(origen && { codigo: origen.codigo }) }), { clase: "linea" })),
-    barraHabitual(origen ? "Escanear otro" : "Escanear"));
+    deRopa && !origen ? barra(boton("Marcas y tiendas", () => ir({ v: "moda" }), { clase: "principal", ic: "tienda" }),
+      boton("Etiqueta", ropa.empezar, { clase: "secundario", ic: "etiqueta" })) : barraHabitual(origen ? "Escanear otro" : "Escanear"));
 }
 
 function pintarDesconocida(marcas, origen) {
@@ -592,7 +600,75 @@ const delSuper = (s, fila) => Boolean(s.datos.grupo?.valor) && clave(dato(fila, 
 // En la ficha de una marca blanca: el supermercado que la vende.
 function dondeSeVende(fila) {
   const tiendas = supers.filter((s) => [s.nombre, ...separarLista(s.datos.marcas)].some((m) => clave(m) === clave(fila.marca)) || delSuper(s, fila));
-  return tiendas.length > 0 && h("section", {}, h("h2", {}, "Dónde se vende"), listaSupers(tiendas));
+  return tiendas.length > 0 && h("section", {}, h("h2", {}, esRopa(fila) ? "También tiene supermercados" : "Dónde se vende"), listaSupers(tiendas));
+}
+
+// ---------- Marcas y tiendas de ropa ----------
+
+const porNombre = (a, b) => a.marca.localeCompare(b.marca, "es", { ignorePunctuation: true });
+
+// En la ficha de una marca de ropa: las demás marcas de la misma empresa.
+function hermanas(fila) {
+  const grupo = dato(fila, "grupo").valor;
+  const otras = grupo ? filas.filter((f) => esRopa(f) && f.marca !== fila.marca && clave(dato(f, "grupo").valor) === clave(grupo)).sort(porNombre) : [];
+  return otras.length > 0 && h("section", {}, h("h2", {}, `También ${otras.length === 1 ? "es" : "son"} de ${grupo}`),
+    h("ul", { class: "lista propias" }, otras.map((f) => h("li", {},
+      h("button", { type: "button", onclick: () => ir({ m: clave(f.marca) }) }, h("strong", {}, nombreVisible(f.marca)))))));
+}
+
+let modaTexto = "", modaAltura = 0;   // al volver de una ficha, la lista sigue donde estaba
+async function verModa() {
+  const mio = turno;
+  await tablaLista;
+  if (mio !== turno) return;
+  const todas = filas.filter(esRopa).sort(porNombre);
+  if (!todas.length) {
+    return pantalla("No se ha podido cargar la lista de ropa", ["Comprueba tu conexión."],
+      boton("Reintentar", async () => { await cargarTabla(); mostrar(); }, { clase: "linea" }));
+  }
+  const lista = (items) => h("ul", { class: "lista" }, items.map((f) => {
+    const compran = conFuentePropia(f, "compradores").valor.match(/^(.+) en (\d{4})$/), grupo = dato(f, "grupo").valor;
+    return h("li", {}, h("button", { type: "button", onclick: () => { modaAltura = scrollY; ir({ m: clave(f.marca) }); } },
+      h("strong", {}, nombreVisible(f.marca)),
+      h("span", {}, clave(grupo) === clave(f.marca) ? dato(f, "sede").valor || "Sede sin encontrar" : grupo || ESTADOS.no_encontrado),
+      compran && h("em", { class: "compran" }, h("b", {}, compran[1].replace(" millones", " M")), ` ${compran[2]}`)));
+  }));
+  const conCifra = todas.filter((f) => ordenCompradores(f) < 0).sort((a, b) => ordenCompradores(a) - ordenCompradores(b));
+  const conPuesto = todas.filter((f) => ordenCompradores(f) > 0 && ordenCompradores(f) < Infinity).sort((a, b) => ordenCompradores(a) - ordenCompradores(b));
+  const resto = todas.filter((f) => ordenCompradores(f) === Infinity);
+  const resultados = h("div", { class: "bloques", "aria-live": "polite" });
+  const entrada = h("input", {
+    id: "ropa", type: "search", autocomplete: "off", autocapitalize: "words", spellcheck: "false", enterkeyhint: "search", placeholder: "Zara, Primark…",
+    oninput: () => { modaTexto = entrada.value; actualizar(); },
+  });
+  const actualizar = () => {
+    const texto = entrada.value.trim();
+    if (!clave(texto)) {
+      return resultados.replaceChildren(...[
+        conCifra.length > 0 && h("section", {}, h("h2", {}, "Donde más gente compra"),
+          h("p", { class: "nota" }, "Millones de personas que compraron ropa ahí en España ese año. Amazon, Carrefour y Lidl también están entre las primeras."), lista(conCifra)),
+        conPuesto.length > 0 && h("section", {}, h("h2", {}, "También entre las 15 primeras"),
+          h("p", { class: "nota" }, "De estas solo hemos encontrado el puesto, en rankings de otros años."), lista(conPuesto)),
+        resto.length > 0 && h("section", {}, h("h2", {}, "Más marcas, de la A a la Z"), lista(resto)),
+      ].filter(Boolean));
+    }
+    const hallados = buscarMarcas(texto, todas), parecidos = hallados.length > 0 && hallados.every((x) => x.aproximado);
+    resultados.replaceChildren(...[
+      !hallados.length ? h("h2", {}, `Todavía no tenemos «${texto}»`) : parecidos && h("h2", {}, "¿Quizá buscas…?"),
+      hallados.length > 0 && lista(hallados.map((x) => x.fila)),
+      (!hallados.length || parecidos) && boton(parecidos ? `No es ninguna: solicitar «${texto}»` : "Solicitar esta marca", () => ir({ v: "mensaje", tipo: "marca", marca: texto }), { clase: "linea" }),
+    ].filter(Boolean));
+  };
+  pintar("ficha moda", cabecera(),
+    h("main", {}, h("h1", {}, "Marcas y tiendas de ropa"),
+      h("form", { role: "search", onsubmit: (e) => { e.preventDefault(); entrada.blur(); } },
+        h("label", { for: "ropa" }, `Busca entre ${todas.length} marcas`), entrada),
+      avisoSinRed("Buscas en la última lista guardada."), resultados),
+    barra(boton("Escribir la etiqueta", ropa.empezar, { clase: "principal", ic: "etiqueta" })));
+  entrada.value = modaTexto;
+  actualizar();
+  if (modaAltura) scrollTo(0, modaAltura);
+  modaAltura = 0;
 }
 
 async function verSupermercados() {
@@ -740,6 +816,8 @@ function verInfo() {
       h("h2", {}, "La ropa"),
       h("p", {}, "Lo que decimos de una prenda sale de la etiqueta que escribes y de tablas técnicas sobre cada fibra, con su enlace. No podemos comprobar si la etiqueta dice la verdad. En las mezclas hacemos una media según el peso de cada fibra: es una orientación nuestra, no una prueba de laboratorio."),
       h("p", {}, "La ley europea obliga a poner en la etiqueta todas las fibras y sus porcentajes, de mayor a menor. ", enlace("Leer la norma", "https://eur-lex.europa.eu/eli/reg/2011/1007/oj/spa"), "."),
+      h("h2", {}, "Las marcas y tiendas de ropa"),
+      h("p", {}, "Nadie publica cuántas prendas vende cada marca. Por eso las ordenamos por el número de personas que compran en cada una en España, según los estudios de Worldpanel (Kantar) que ha publicado la prensa. Las que no salen en esos estudios van por orden alfabético, sin puesto."),
       h("h2", {}, "Tu privacidad"),
       h("p", {}, "No hay cuentas ni publicidad. La imagen de la cámara se analiza en tu móvil y no se envía. Al buscar un producto, su código se consulta en Open Food Facts y sus bases hermanas. Lo que escribes de tu ropa no sale del móvil.")),
     barraHabitual("Escanear"));

@@ -59,13 +59,19 @@ El estado, la fuente y la fecha valen para toda la fila. Si algún dato tiene ot
 
 `fabricado_en` es opcional: el lugar donde se fabrica la marca, si una fuente lo dice. Si Open Food Facts sabe dónde se fabricó el producto escaneado, la ficha muestra ese dato antes que el de la tabla.
 
-`directivo` y `directivo_cargo` son opcionales: quién dirige la empresa y su cargo. Estos cargos cambian a menudo, así que revísalos cada pocos meses. En el editor, al cambiarlos en una marca se cambian en todas las del mismo grupo.
+`directivo` y `directivo_cargo` son opcionales: quién dirige la empresa y su cargo. Estos cargos cambian a menudo, así que revísalos cada pocos meses. En el editor, al cambiarlos en una marca se cambian en todas las del mismo grupo que tenían a la misma persona.
 
 `directivo_nacionalidad` y `directivo_nacionalidad_fuente` son opcionales: la nacionalidad de esa persona, en femenino (`española`), y la página que la dice. No la deduzcas del apellido ni del lugar de nacimiento. Sin esa página, no se muestra.
 
 `directivo_nacimiento`, `directivo_lugar_nacimiento` y `directivo_nacimiento_fuente` son opcionales: cuándo y dónde nació, y la página que lo dice. Vale una fecha (`1949-10-08`) o solo el año (`1963`). Son datos personales: ponlos solo si se trata de un directivo conocido y ya los publica su empresa, Wikipedia o la prensa.
 
 `sede_ciudad` y `sede_region` son opcionales: la ciudad de la sede y su comunidad autónoma. Tiene que decir la ciudad la misma fuente que la sede.
+
+`seccion` va vacía, salvo en las marcas y tiendas de moda, donde pone `Ropa`. Esas salen en «Marcas y tiendas», dentro de Ropa.
+
+`propietario` y `propietario_fuente` son opcionales: de quién es la empresa, y la página que lo dice.
+
+`compradores` y `compradores_fuente` son opcionales: cuánta gente compra ahí en España, y la página que lo dice. Escríbelo así: `10,1 millones en 2025`, o `6.ª en 2022` si solo se conoce el puesto. La lista se ordena sola con ese dato.
 
 `wikipedia` es opcional: el artículo sobre la empresa. Si está vacío, la ficha enlaza a la búsqueda en Wikipedia.
 

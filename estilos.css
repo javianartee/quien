@@ -129,6 +129,9 @@ h2:focus { outline: none; }
 .propias button, .propias li > p { min-height: 48px; padding: 4px 0; align-items: center; }
 .propias button strong { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .etiqueta { grid-column: 2; grid-row: 1 / span 2; align-self: center; padding: 2px 9px; border-radius: 5px; background: var(--lila); font-style: normal; font-size: 16px; }
+.bloques { display: grid; gap: 30px; }
+.compran { grid-column: 2; grid-row: 1 / span 2; align-self: center; text-align: right; font-style: normal; font-size: 16px; line-height: 1.15; color: var(--berenjena-media); }
+.compran b { display: block; font-size: 23px; font-weight: 800; color: var(--berenjena); }
 form { display: grid; gap: 10px; }
 input:not([type=file]), textarea { width: 100%; padding: 12px 14px; border: 3px solid var(--berenjena); border-radius: 10px; background: var(--blanco); font-size: 25px; font-weight: 700; }
 textarea { font-size: 20px; font-weight: 500; resize: vertical; }
