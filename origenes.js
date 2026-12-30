@@ -1,5 +1,5 @@
 // Lista de la compra: catálogo de productos, tabla de orígenes y cuentas. Sin pantallas, para poder probarlo aparte.
-import { celdas, clave, distancia, enlaceSeguro, hoyISO, leerEstado, leerFecha, normalizar } from "./nucleo.js";
+import { celdas, clave, distancia, enlaceSeguro, hoyISO, leerCodigo, leerEstado, leerFecha, normalizar, paisesDe } from "./nucleo.js";
 
 // Qué se puede esperar de la etiqueta según el tipo de alimento.
 export const PISTAS = {
@@ -92,12 +92,37 @@ export function leerOrigenes(texto) {
     // Sin fuente y fecha no se enseña nada; sin «Confirmado», no se enseña el origen.
     if (!clave(f.producto) || !clave(f.supermercado) || !fuente || !fecha || !estado || estado === "no_encontrado") return null;
     if (estado === "confirmado" && !f.origen) return null;
-    return { ...f, producto: clave(f.producto), origen: estado === "confirmado" ? f.origen : "", clase: normalizar(f.clase), fuente, fecha };
+    return { ...f, codigo: f.codigo ? leerCodigo(f.codigo).codigo ?? "" : "", producto: clave(f.producto), origen: estado === "confirmado" ? f.origen : "", clase: normalizar(f.clase), fuente, fecha };
   }).filter(Boolean);
   return { filas, error: "" };
 }
 export const DIAS_VIGENTE = 90;
 export const esAntiguo = (fecha) => (Date.parse(hoyISO()) - Date.parse(fecha)) / 864e5 > DIAS_VIGENTE;
+
+// ---------- De dónde viene un producto escaneado ----------
+
+const enumerar = (l) => (l.length < 2 ? l.join("") : l.length > 3 ? "Varios países" : `${l.slice(0, -1).join(", ")} y ${l.at(-1)}`);
+// Se queda con lo más fiable: lo que tú apuntaste, la ficha del súper, lo anotado en la base abierta y, al final, dónde se elabora.
+// «sabido»: se conoce el origen. «parcial»: solo dónde se elabora o envasa, que no es lo mismo. «nada»: no se sabe.
+export function procedencia({ origen = null, tabla = null, propio = null, marca = null, comida = true }) {
+  const viene = "El producto viene de";
+  if (propio) return { tipo: "sabido", titulo: viene, valor: propio.origen, estado: "propio", fecha: propio.fecha };
+  if (tabla?.origen) {
+    const base = { valor: tabla.origen.replace(/\s*\/\s*/g, " o "), estado: "confirmado", fuente: tabla.fuente, fecha: tabla.fecha, detalle: tabla.detalle };
+    return tabla.clase === "zona" ? { ...base, tipo: "sabido", titulo: "Se ha pescado en" } : tabla.clase ? { ...base, tipo: "parcial", titulo: "Elaborado en" } : { ...base, tipo: "sabido", titulo: viene };
+  }
+  const paisesFab = origen?.fabricado ? paisesDe(origen.fabricado) : [], plantas = [...new Set((origen?.plantas ?? []).map((p) => p.pais))];
+  const hecho = paisesFab.length ? enumerar(paisesFab) : origen?.fabricado || enumerar(plantas);
+  const { paises = [], escrito = "" } = origen?.procede ?? {};
+  if (comida && (paises.length || escrito)) {
+    const valor = enumerar(paises) || escrito;
+    return { tipo: "sabido", titulo: viene, valor, estado: "sin_verificar", hecho: hecho && clave(hecho) !== clave(valor) ? hecho : "",
+      detalle: paises.length > 3 ? `${paises.join(", ")}.` : paises.length && escrito && clave(escrito) !== clave(valor) && !paisesDe(escrito).length ? `Anotado como: ${escrito}.` : "" };
+  }
+  if (hecho) return { tipo: comida ? "parcial" : "sabido", titulo: comida ? "Elaborado o envasado en" : "Se fabrica en", valor: hecho, estado: "sin_verificar" };
+  if (marca?.valor) return { tipo: "parcial", titulo: "La marca se fabrica en", valor: marca.valor, estado: "confirmado", fuente: marca.fuente, fecha: marca.fecha, detalle: "Puede variar según el producto." };
+  return { tipo: "nada", titulo: comida ? "¿De dónde viene?" : "¿Dónde se fabrica?", valor: "", estado: "no_encontrado" };
+}
 
 // Lo que se sabe de un producto en un supermercado.
 export function enSuper(filas, id, supermercado) {

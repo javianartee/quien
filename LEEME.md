@@ -100,6 +100,7 @@ Están en `origenes.csv`, que se abre con Excel. Lleva una línea por artículo 
 - **origen** es el país. Si la ficha nombra varios, sepáralos con ` / `.
 - **clase** va vacía si es el país de origen. Pon `zona` si es una zona de pesca, o `elaborado` si solo se sabe dónde se ha elaborado. Esas dos no cuentan como origen en el porcentaje.
 - **estado** es `Confirmado`, o `La empresa no lo publica` si la ficha no dice el origen.
+- **codigo** es opcional: el código de barras, si la ficha lo publica. Al escanear ese producto saldrá este origen como Confirmado.
 - **fecha** es el día en que se miró. A los tres meses, la aplicación avisa de que puede haber cambiado.
 
 ## Antes de abrirla al público

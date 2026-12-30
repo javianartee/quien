@@ -474,10 +474,23 @@ export function paisesDe(texto) {
   }
   const codigos = new Set(String(texto ?? "").split(",").map((t) => paisesConocidos.get(clave(t))).filter(Boolean));
   if (codigos.has("US")) codigos.delete("GE"); // "Atlanta, Georgia, United States"
+  if (codigos.has("ES")) codigos.delete("GD"); // «Granada, España» no es la isla de Granada
   try {
     const es = new Intl.DisplayNames(["es"], { type: "region" });
     return [...codigos].map((c) => es.of(c));
   } catch { return []; }
+}
+
+// De dónde viene el producto o sus ingredientes, según lo anotado. En países si se reconocen; si no, tal como está escrito.
+function origenAnotado(p) {
+  const limpio = (t) => t.replace(/^[a-z]{2}:/i, "").replace(/-/g, " ").trim();
+  const escrito = listaTexto(p.origins).split(", ").map((t) => t.replace(/^[a-z]{2}:/i, "").trim()).filter((x) => x && !/^(q\d+|unknown|desconocido|inconnue?)$/i.test(x));
+  const etiquetas = listaTexto(p.origins_tags).split(", ").map(limpio).filter(Boolean), todo = [...escrito, ...etiquetas];
+  // «salmon from norway», «carne de España»: vale lo que va detrás.
+  const sueltos = todo.flatMap((t) => [t, t.replace(/^.*\b(?:from|de|du|aus|dal|da|do)\s+/i, "")]);
+  const paises = paisesDe(sueltos.join(","));
+  if (todo.some((t) => /union europea|european union|union europeenne|^ue$|^eu$/.test(normalizar(t)))) paises.push(todo.some((t) => /\b(non|no|fuera|hors)\b/.test(normalizar(t))) ? "Unión Europea y fuera de ella" : "Unión Europea");
+  return { paises, escrito: escrito.join(", ").slice(0, 80) };
 }
 
 const listaTexto = (v) => (Array.isArray(v) ? v : String(v ?? "").split(",")).map((x) => String(x).trim()).filter(Boolean).join(", ");
@@ -535,6 +548,7 @@ export function leerRespuestaOFF(httpStatus, json) {
     marcas: separarMarcas(Array.isArray(p.brands) ? p.brands.join(",") : p.brands),
     fabricado: listaTexto(p.manufacturing_places).split(", ").filter((x) => x && !/^q\d+$/i.test(x)).join(", "),
     plantas: plantasRegistradas(p.emb_codes),
+    procede: origenAnotado(p),
     foto: fotoFrontal(p),
     ingredientes: String(p.ingredients_text_es || p.ingredients_text || "").replace(/_/g, "").replace(/\s+/g, " ").trim(),
     fotoIngredientes: fotoDeLaBase(elegirIdioma(p.selected_images?.ingredients?.display)),

@@ -10,7 +10,7 @@ import {
 import { abrirCamara, leerFoto, precargarLector } from "./camara.js";
 import { crearRopa } from "./ropa.js";
 import { crearCompra } from "./compra.js";
-import { leerOrigenes } from "./origenes.js";
+import { leerOrigenes, procedencia } from "./origenes.js";
 import { paginaWikidata, preguntarGrupo } from "./abierta.js";
 
 const app = document.getElementById("app");
@@ -152,7 +152,7 @@ function verInicio() {
     h("main", {},
       h("h1", {}, deRopa ? "¿De qué está hecha?" : config.nombre),
       h("p", {}, deRopa ? "Copia la etiqueta de una prenda o busca su marca."
-        : "Mira de qué empresa es cada producto y de dónde viene."),
+        : "Mira de dónde viene cada producto y de qué empresa es."),
       !deRopa && avisoSinRed("Puedes buscar marcas. Para escanear productos hace falta conexión.")),
     h("nav", { class: "acciones", "aria-label": "Empezar" },
       h("div", { class: "puertas" }, Object.entries(PUERTAS).map(([z, [texto, ic]]) =>
@@ -369,7 +369,7 @@ async function consultarProducto(codigo) {
     return { tipo: navigator.onLine ? "fallo" : "sin-red" };
   }
 }
-const CAMPOS = "code,product_name,product_name_es,brands,manufacturing_places,emb_codes,selected_images,image_front_small_url,ingredients_text,ingredients_text_es,last_modified_t";
+const CAMPOS = "code,product_name,product_name_es,brands,origins,origins_tags,manufacturing_places,emb_codes,selected_images,image_front_small_url,ingredients_text,ingredients_text_es,last_modified_t";
 async function pedir(base, codigo) {
   const corte = new AbortController();
   const reloj = setTimeout(() => corte.abort(), 10000);
@@ -397,13 +397,21 @@ async function verProducto(texto) {
     if (r.marcas.length) return pintarDesconocida(r.marcas, origen);
     return pantalla("Este producto no tiene marca anotada",
       [`${baseDe(r).nombre} lo conoce, pero no indica la marca. Mírala en el envase y búscala por nombre.`],
-      boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "linea" }), escaneado(origen), fuenteProducto(origen));
+      escaneado(origen), hojaOrigen(origen), boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "linea" }), fuenteProducto(origen));
   }
   const reintentar = boton("Reintentar", () => mostrar(), { clase: "linea" });
   if (r.tipo === "no-existe") {
+    // Aunque no esté en las bases abiertas, puede que tengamos su ficha o que lo hayas apuntado tú.
+    const ficha = origenes.find((f) => f.codigo === codigo && f.origen), mio2 = compra.apuntado(codigo);
+    if (ficha || mio2) {
+      const origen = { codigo, producto: ficha?.articulo || mio2.articulo, marcas: [], base: "food" };
+      return pantalla("No sabemos la marca", ["Este código no está en Open Food Facts, pero sí conocemos su origen."], escaneado(origen), hojaOrigen(origen),
+        boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "linea" }));
+    }
     return pantalla("No encontramos este código",
       [`El código ${codigo} no está en Open Food Facts ni en sus bases de cosmética e higiene, que son las que usamos.`, "Mira la marca en el envase y búscala por nombre."],
       boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "linea" }),
+      !r.ejemplo && boton("Apuntar su origen", () => ir({ v: "apuntar", b: codigo }), { clase: "linea", ic: "etiqueta" }),
       r.ejemplo && h("p", { class: "nota" }, "Código de EJEMPLO: simula un producto que no existe."));
   }
   if (r.tipo === "sin-red") {
@@ -464,6 +472,9 @@ const notaFuente = (d) => h("span", { class: "nota" },
 
 // Dónde se fabrica: primero lo que se sabe de este producto; si no, lo que dice la tabla.
 function filaFabricacion(origen, general, pista = "Mira en el envase «Fabricado en» o el óvalo con las letras del país.") {
+  // Arriba ya se dice en grande: aquí solo sale si añade algo.
+  const yaDicho = origen ? origen.fabricado && !origen.plantas?.length && !general?.valor && !compra.apuntado(origen.codigo) && clave(paisesDe(origen.fabricado).join("")) === clave(origen.fabricado) : general?.valor;
+  if (yaDicho) return null;
   const lineas = [];
   const deOFF = () => h("span", { class: "nota" }, "Sin verificar: lo han anotado usuarios de ", paginaDe(origen), ". Compruébalo en el envase.");
   if (origen?.fabricado) {
@@ -552,10 +563,10 @@ function pintarFicha(fila, origen = null, otras = []) {
     h("main", {},
       origen && escaneado(origen),
       esEjemplo(fila.marca) && h("p", { class: "ejemplo" }, h("strong", {}, "EJEMPLO."), " Marca y empresa inventadas para probar la web."),
-      respuesta([h("span", { class: "marca" }, marca), " ",
+      dosRespuestas(hojaOrigen(origen, dato(fila, "fabricado"), esRopa(fila)), respuesta([h("span", { class: "marca" }, marca), " ",
         linea([grupo.valor && clave(grupo.valor) !== clave(marca) && [h("small", {}, "Pertenece a"), " "], textoGrupo].filter(Boolean).flat(), `grupo ${grupo.valor ? talla(textoGrupo) : "vacio"}`), " ",
         textoSede && lineaSede(textoSede, lugar)],
-      [fraseDirectivo(directivo.valor, fila.directivo_cargo, nac.valor, soloEspana ? "En España la dirige" : "La dirige", nace)]),
+      [fraseDirectivo(directivo.valor, fila.directivo_cargo, nac.valor, soloEspana ? "En España la dirige" : "La dirige", nace)])),
       origen?.empresa && h("p", { class: "nota" }, "Este producto lleva anotado el nombre de la empresa, no el de la marca."),
       h("dl", { class: "datos" },
         deRopa && compran.valor && filaDato("Compradores en España", compran, /mill/i.test(compran.valor)
@@ -578,6 +589,41 @@ function pintarFicha(fila, origen = null, otras = []) {
       boton("Avisar de un error", () => ir({ v: "mensaje", tipo: "error", marca, ...(origen && { codigo: origen.codigo }) }), { clase: "linea" })),
     deRopa && !origen ? barra(boton("Marcas y tiendas", () => ir({ v: "moda" }), { clase: "principal", ic: "tienda" }),
       boton("Etiqueta", ropa.empezar, { clase: "secundario", ic: "etiqueta" })) : barraHabitual(origen ? "Escanear otro" : "Escanear"));
+}
+
+// ---------- De dónde viene y de quién es: dos respuestas con el mismo peso ----------
+
+const primeroEmpresa = () => { try { return localStorage.getItem("primero") === "empresa"; } catch { return false; } };
+// Cada persona decide qué quiere ver antes, y se recuerda.
+function dosRespuestas(origenProducto, empresa) {
+  if (!origenProducto) return empresa;
+  const caja = h("div", { class: "dos" }), cambiar = h("button", { class: "texto oscuro", type: "button", onclick: () => {
+    try { localStorage.setItem("primero", primeroEmpresa() ? "origen" : "empresa"); } catch { /* no se recuerda */ }
+    colocar(); scrollTo(0, 0);
+  } });
+  const colocar = () => {
+    caja.replaceChildren(...(primeroEmpresa() ? [empresa, origenProducto] : [origenProducto, empresa]), cambiar);
+    cambiar.textContent = primeroEmpresa() ? "Ver primero de dónde viene" : "Ver primero la empresa";
+  };
+  colocar();
+  return caja;
+}
+function hojaOrigen(origen, marca = null, deRopa = false) {
+  // Sin producto escaneado solo se enseña si se sabe dónde se fabrica la marca.
+  if (!origen && !marca?.valor) return null;
+  const comida = !deRopa && (!origen?.base || origen.base === "food" || origen.base === "petfood");
+  const d = procedencia({ origen, marca, comida, tabla: origen && origenes.find((f) => f.codigo && f.codigo === origen.codigo && f.origen), propio: origen && compra.apuntado(origen.codigo) });
+  const apuntar = origen && !origen.ejemplo && boton("Apuntar lo que pone la etiqueta", () => ir({ v: "apuntar", b: origen.codigo, ...(origen.producto && { n: origen.producto.slice(0, 60) }) }), { clase: "linea", ic: "etiqueta" });
+  const nota = d.estado === "propio" ? ["Lo apuntaste tú de la etiqueta. ", h("button", { type: "button", class: "enlinea", onclick: () => { compra.olvidar(origen.codigo); mostrar(); } }, "Borrar")]
+    : d.estado === "confirmado" ? [`${d.detalle ? `${d.detalle} ` : ""}Fuente: `, enlace(new URL(d.fuente).hostname.replace(/^www\./, ""), d.fuente), `, ${fechaLarga(d.fecha)}.`]
+      : d.estado === "sin_verificar" ? [d.detalle ? `${d.detalle} ` : "", "Lo han anotado usuarios de ", paginaDe(origen), ". Compruébalo en la etiqueta."]
+        : [comida ? "Búscalo en la etiqueta. En la carne, el pescado, la fruta y la verdura frescos es obligatorio decirlo." : "Mira en el envase «Fabricado en» o «Made in»."];
+  return h("section", { class: `procede ${d.tipo}` },
+    h("h2", {}, d.titulo), h("p", { class: `valor ${d.valor ? talla(d.valor) : "vacio"}` }, d.valor || "No lo sabemos"),
+    d.hecho && h("p", { class: "ademas" }, `Elaborado o envasado en ${d.hecho}`),
+    d.tipo === "parcial" && comida && h("p", { class: "ademas" }, "No sabemos de dónde viene la materia prima."),
+    h("p", { class: "nota" }, ["confirmado", "sin_verificar"].includes(d.estado) && h("strong", {}, d.estado === "confirmado" ? "Confirmado. " : "Sin verificar. "), nota),
+    comida && ["nada", "parcial"].includes(d.tipo) && apuntar);
 }
 
 // «empresa» es lo que ya teníamos comprobado de ese grupo, si está en la tabla.
@@ -631,7 +677,7 @@ function pintarDesconocida(marcas, origen) {
   pintar("ficha resultado", cabecera(),
     h("main", {},
       escaneado(origen),
-      hueco,
+      dosRespuestas(hojaOrigen(origen), hueco),
       parecidas.length > 0 && h("section", {}, h("h2", {}, "Marcas de nombre parecido"),
         h("p", { class: "nota" }, "Pueden no tener relación con este producto."),
         h("ul", { class: "lista" }, parecidas.map(({ fila }) => h("li", {}, h("button", { type: "button", onclick: () => ir({ m: clave(fila.marca) }) }, h("strong", {}, nombreVisible(fila.marca))))))),
@@ -884,6 +930,9 @@ function verInfo() {
         h("li", {}, h("span", { class: "estado no_publica" }, ESTADOS.no_publica), "Lo hemos buscado y la empresa no lo hace público."),
         h("li", {}, h("span", { class: "estado no_encontrado" }, ESTADOS.no_encontrado), "No tenemos una fuente fiable.")),
       h("p", {}, "Quien dirige una empresa cambia a menudo. Fíjate en la fecha en que se comprobó."),
+      h("h2", {}, "De dónde viene el producto"),
+      h("p", {}, "El país de la empresa no dice de dónde es lo que vende. Por eso enseñamos los dos datos por separado y con el mismo tamaño. Puedes elegir cuál ver primero."),
+      h("p", {}, "El origen sale, por este orden, de lo que tú apuntes de la etiqueta, de la ficha del supermercado o de lo que han anotado los usuarios de Open Food Facts. Si solo sabemos dónde se ha elaborado o envasado, lo decimos así: la materia prima puede venir de otro sitio."),
       h("h2", {}, "Dónde se fabrica"),
       h("p", {}, "Primero mostramos lo que Open Food Facts sabe de ese producto: el lugar de fabricación o el código sanitario, que es el óvalo que llevan la carne, los lácteos o el pescado. Empieza por el país que registró la planta, como ES en España. Si no hay nada, usamos el dato general de la marca."),
       h("p", {}, "La empresa puede tener la sede en un país y fabricar en otro. Por eso son dos datos separados."),
@@ -897,7 +946,7 @@ function verInfo() {
       h("h2", {}, "La lista de la compra"),
       h("p", {}, "El origen de cada artículo sale de la ficha que el supermercado tiene en internet, con su enlace y la fecha en que se miró. Es una muestra: no están todos los artículos ni todos los supermercados."),
       h("p", {}, "No contamos como origen la zona de pesca ni el país donde algo se ha cocido o envasado, porque la materia prima puede venir de otro sitio. En productos elaborados, como el jamón o las aceitunas, enseñamos el país de origen que declara la ficha."),
-      h("p", {}, "En la carne, el pescado, la fruta y la verdura frescos, la etiqueta tiene que decir de dónde vienen. En otros alimentos ", enlace("no siempre es obligatorio", "https://maldita.es/alimentacion/20250415/pais-origen-alimentos-obligatorio/"), "."),
+      h("p", {}, "En la carne, el pescado, la fruta y la verdura frescos, la etiqueta tiene que decir de dónde vienen. También en los huevos, la miel, la leche o el aceite de oliva virgen, según ", enlace("el Ministerio de Agricultura", "https://www.alimentosdespana.es/images/gl/MAPA_TRIPTICO_ORIGEN_V01_tcm74-587060.pdf"), ". En otros alimentos ", enlace("no siempre es obligatorio", "https://maldita.es/alimentacion/20250415/pais-origen-alimentos-obligatorio/"), "."),
       h("p", {}, "El origen cambia con la temporada, la tienda y el lote. Antes de comprar, mira la etiqueta."),
       h("h2", {}, "Cuando una marca no está en la lista"),
       h("p", {}, "Preguntamos a ", enlace("Wikidata", "https://www.wikidata.org"), " de qué grupo es. Es una base de datos abierta, con licencia CC0, que puede editar cualquiera. Por eso lo marcamos como «Sin verificar» y te enseñamos cómo describe la marca, para que veas si es la misma."),

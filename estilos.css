@@ -151,6 +151,21 @@ input[aria-invalid] { border-color: var(--fallo); }
 .resumen span { display: block; }
 .pruebas { margin-top: 14px; }
 
+/* De dónde viene y de quién es */
+.dos { display: grid; }
+.dos > .texto { justify-self: start; }
+.procede { display: grid; gap: 6px; margin: 0 calc(var(--margen) * -1); padding: 18px var(--margen) 22px; background: var(--lila); }
+.procede.sabido { background: var(--yema); }
+.procede > * { margin: 0; }
+.procede h2 { font-weight: 500; font-size: 20px; line-height: 1.2; }
+.procede .valor { font-weight: 800; font-size: 50px; line-height: 1; overflow-wrap: break-word; }
+.procede .valor.medio { font-size: 44px; }
+.procede .valor:is(.largo, .vacio) { font-size: 36px; }
+.procede .ademas { font-weight: 700; font-size: 21px; line-height: 1.25; }
+.procede .nota { color: var(--berenjena); }
+.procede .boton { margin-top: 10px; background: var(--blanco); }
+.cabeza h3 .nota { font-weight: 500; }
+
 /* Lista de la compra */
 .conboton { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
 form .conboton .boton { width: 64px; min-height: 0; margin: 0; padding: 0; }

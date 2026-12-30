@@ -3,6 +3,7 @@ import { PAISES, PISTAS, buscarProductos, clasificar, enSuper, esAntiguo, esDe, 
 import { clave, hoyISO, leerFecha } from "./nucleo.js";
 
 const GUARDADO = "lista-compra";
+const HABITUALES = ["Mercadona", "Dia", "Carrefour", "Lidl", "Aldi", "Hipercor", "Supermercado El Corte Inglés", "El Jamón"].map(clave);
 const corto = (s) => s.replace(/^Supermercado /, "");
 const minus = (t) => t[0].toLowerCase() + t.slice(1);
 const juntar = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} y ${l.at(-1)}`);
@@ -16,17 +17,21 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
     const g = JSON.parse(localStorage.getItem(GUARDADO) ?? "null");
     if (g && Array.isArray(g.lista)) {
       e = { ...e, ...g, lista: g.lista.filter((x) => x && typeof x.id === "string" && (productoDe(x.id) || typeof x.nombre === "string")),
-        propios: Array.isArray(g.propios) ? g.propios.filter((x) => x && x.producto && x.supermercado && x.origen && leerFecha(x.fecha)) : [] };
+        propios: Array.isArray(g.propios) ? g.propios.filter((x) => x && typeof x.producto === "string" && (x.supermercado || x.producto.startsWith("c-")) && x.origen && leerFecha(x.fecha)) : [] };
     }
   } catch { /* se empieza de cero */ }
   const guardar = () => { try { localStorage.setItem(GUARDADO, JSON.stringify(e)); } catch { /* sin espacio o en privado */ } };
 
-  const cadenas = () => datos().supers.map((s) => s.nombre);
+  // Primero los más habituales; después, los demás por orden alfabético.
+  const puesto = (s) => { const i = HABITUALES.indexOf(clave(s)); return i < 0 ? HABITUALES.length : i; };
+  const cadenas = () => datos().supers.map((s) => s.nombre).sort((a, b) => puesto(a) - puesto(b));
   // De serie, los supermercados de los que hay algún dato.
   const conDatos = () => cadenas().filter((s) => datos().origenes.some((f) => clave(f.supermercado) === clave(s)));
   const mios = () => (e.supers ? cadenas().filter((s) => e.supers.includes(clave(s))) : conDatos());
   const filas = () => [...e.propios.map((p) => ({ ...p, propio: true, clase: "", detalle: "" })), ...datos().origenes];
   const listo = async () => { await datos().cargados; };
+  // De dónde es la empresa del supermercado: un dato aparte de dónde viene lo que vende.
+  const empresaDe = (s) => { const pais = datos().supers.find((x) => x.nombre === s)?.datos.sede?.valor; return pais ? h("span", { class: "nota" }, `Empresa con sede en ${pais}`) : null; };
 
   // ---------- La lista ----------
 
@@ -125,7 +130,7 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
     const dichos = (a) => [...new Set(a.filas.filter((f) => f.origen).map((f) => (f.clase === "zona" ? `zona ${f.origen}` : f.clase ? `elaborado en ${f.origen}` : f.origen)))].join(", ");
     const linea = (titulo, l, conOrigen) => l.length > 0 && h("p", {}, h("strong", {}, `${titulo}: `), l.map((a) => minus(nombreDe(a)) + (conOrigen ? ` (${dichos(a)})` : "")).join(", "), ".");
     const tarjeta = (x, i) => h("li", { class: "puesto" },
-      h("div", { class: "cabeza" }, h("h3", {}, corto(x.supermercado)), h("p", { class: "cifra" }, h("strong", {}, `${porcentaje(x.si, total)} %`), h("span", {}, `${x.si} de ${total}`))),
+      h("div", { class: "cabeza" }, h("h3", {}, corto(x.supermercado), empresaDe(x.supermercado)), h("p", { class: "cifra" }, h("strong", {}, `${porcentaje(x.si, total)} %`), h("span", {}, `${x.si} de ${total}`))),
       h("div", { class: "tramos", "aria-hidden": "true" }, [...nombres(x, "si"), ...nombres(x, "puede"), ...nombres(x, "otro"), ...nombres(x, "nada")].map((a) => h("i", { class: a.r }))),
       h("div", { class: "desglose" },
         linea(`Hay ${elegido()}`, nombres(x, "si")), linea("Puede ser", nombres(x, "puede"), true), linea("De otro origen", nombres(x, "otro"), true), linea("Sin dato", nombres(x, "nada")),
@@ -135,7 +140,8 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
       const empate = mejor ? c.con.filter((x) => x.si === mejor.si) : [];
       zona.replaceChildren(...[
         mejor && mejor.si > 0 ? h("p", { class: "veredicto" }, empate.length > 1 ? [h("strong", {}, juntar(empate.map((x) => corto(x.supermercado)))), " empatan: "] : ["En ", h("strong", {}, corto(mejor.supermercado)), " "],
-          `encuentras ${elegido()} al menos ${plural(mejor.si, "artículo", "artículos")} de los ${total} de tu lista.`)
+          mejor.si < total ? `encuentras ${elegido()} al menos ${plural(mejor.si, "artículo", "artículos")} de los ${total} de tu lista.`
+            : `encuentras ${elegido()} ${total === 1 ? "el único artículo" : `los ${total} artículos`} de tu lista.`)
           : h("p", { class: "veredicto" }, c.con.length ? `En los supermercados que conocemos no hemos visto nada ${elegido()} de tu lista.` : "Todavía no hay datos suficientes para decirte un súper."),
         c.con.length > 0 && h("ol", { class: "podio" }, c.con.map(tarjeta)),
         c.con.some((x) => x.nada) && h("p", { class: "nota" }, "El porcentaje es sobre toda tu lista. Donde falta algún dato, el real puede ser mayor."),
@@ -163,11 +169,11 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
     const bloque = (a) => {
       const todos = mios().map((s) => ({ s, f: enSuper(filas(), a.id, s) }));
       const orden = { si: 0, puede: 1, otro: 2, nada: 3 }, seg = (x) => (e.segundo && resultado(x.f, e.segundo) === "si" ? 0 : 1);
-      const con = todos.filter((x) => x.f.length).sort((x, y) => orden[resultado(x.f, e.origen)] - orden[resultado(y.f, e.origen)] || seg(x) - seg(y) || x.s.localeCompare(y.s, "es"));
+      const con = todos.filter((x) => x.f.length).sort((x, y) => orden[resultado(x.f, e.origen)] - orden[resultado(y.f, e.origen)] || seg(x) - seg(y));
       const sin = todos.filter((x) => !x.f.length).map((x) => corto(x.s)), enLista = e.lista.find((x) => x.id === a.id);
       return h("section", { class: "articulo" }, h("h2", {}, nombreDe(a)),
         con.length > 0 ? h("ul", { class: "origenes" }, con.map(({ s, f }) => h("li", { class: enLista?.en === s && "elegido" },
-          h("div", { class: "cabeza" }, h("h3", {}, corto(s)), enLista && h("button", { type: "button", class: "elegir", "aria-pressed": String(enLista.en === s), onclick: () => { if (enLista.en === s) delete enLista.en; else enLista.en = s; guardar(); refrescar(); } }, enLista.en === s ? "Elegido" : "Elegir")),
+          h("div", { class: "cabeza" }, h("h3", {}, corto(s), empresaDe(s)), enLista && h("button", { type: "button", class: "elegir", "aria-pressed": String(enLista.en === s), onclick: () => { if (enLista.en === s) delete enLista.en; else enLista.en = s; guardar(); refrescar(); } }, enLista.en === s ? "Elegido" : "Elegir")),
           f.map(ficha)))) : h("p", {}, "Todavía no sabemos de dónde es en ningún súper."),
         sin.length > 0 && con.length > 0 && h("p", { class: "nota" }, `Sin dato: ${juntar(sin)}.`),
         h("p", { class: "nota" }, PISTAS[productoDe(a.id)?.pista ?? "libre"]),
@@ -189,10 +195,34 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
 
   // ---------- Apuntar lo que pone la etiqueta ----------
 
-  async function verApuntar({ p, n }) {
+  // Lo apuntado al escanear se guarda con su código de barras.
+  const apuntado = (codigo) => e.propios.find((x) => x.producto === `c-${codigo}`) ?? null;
+  const olvidar = (codigo) => { e.propios = e.propios.filter((x) => x.producto !== `c-${codigo}`); guardar(); };
+  function verApuntarCodigo(codigo, nombre) {
+    const error = h("p", { class: "error", role: "alert" });
+    let pais = "";
+    const otro = h("input", { id: "otro", type: "text", maxlength: "40", autocomplete: "off" }), hueco = h("div", { class: "campo", hidden: true }, h("label", { for: "otro" }, "¿Qué pone?"), otro);
+    pintar("ficha compra", cabecera(),
+      h("main", {}, h("h1", {}, "¿Qué origen pone?"), h("p", { class: "resumen" }, h("strong", {}, nombre || "Producto"), h("span", {}, `Código: ${codigo}`)),
+        h("p", {}, "Busca «Origen» o «País de origen» en la etiqueta. Se guarda solo en este móvil, y saldrá cuando vuelvas a escanearlo."),
+        h("form", { onsubmit: (ev) => {
+          ev.preventDefault();
+          const origen = (pais === "otro" ? otro.value : pais).trim();
+          if (!clave(origen)) { error.textContent = pais === "otro" ? "Escribe lo que pone." : "Elige el país."; return; }
+          olvidar(codigo);
+          e.propios = [{ producto: `c-${codigo}`, supermercado: "", articulo: String(nombre ?? "").slice(0, 60), origen: origen[0].toUpperCase() + origen.slice(1), fecha: hoyISO() }, ...e.propios].slice(0, 300);
+          guardar(); volver();
+        } },
+          selector("pais", "País de origen", "", [["", "Elige"], ...paises().map((x) => [x, x]), ["otro", "Otro"]], (v) => { pais = v; hueco.hidden = v !== "otro"; error.textContent = ""; if (v === "otro") otro.focus(); }),
+          hueco, error, h("p", { class: "nota" }, "«Envasado en» o «elaborado en» no es lo mismo que el origen."), boton("Guardar", null, { clase: "principal", tipo: "submit" }))),
+      );
+  }
+
+  async function verApuntar({ p, n, b }) {
     const sigue = datos().vigila();
     await listo();
     if (!sigue()) return;
+    if (/^\d{8,14}$/.test(b ?? "")) return verApuntarCodigo(b, n);
     const a = productoDe(p) ?? e.lista.find((x) => x.id === p) ?? (n && p?.startsWith("x-") ? { id: p, nombre: String(n).slice(0, 40) } : null);
     if (!a) return ir({ v: "compra" }, { sustituir: true });
     const error = h("p", { class: "error", role: "alert" });
@@ -218,5 +248,5 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
           boton("Guardar", null, { clase: "principal", tipo: "submit" }))));
   }
 
-  return { verLista, verMejor, verComparar, verApuntar };
+  return { verLista, verMejor, verComparar, verApuntar, apuntado, olvidar };
 }
