@@ -1,5 +1,6 @@
 // «Ayudar con fotos»: qué productos faltan por conocer en cada supermercado, y lo que has escaneado en este móvil.
 import { enSuper, productoDe } from "./origenes.js";
+import { mascota } from "./mascota.js";
 import { clave, hoyISO } from "./nucleo.js";
 
 // Productos que casi todo el mundo compra, en el orden en que se recorre la tienda.
@@ -57,7 +58,7 @@ export function crearFaltan({ h, icono, boton, pintar, cabecera, barraHabitual, 
         tusEscaneos());
     };
     const saltosFoco = (x) => [...document.querySelectorAll(".tres button")].find((b) => b.textContent === x)?.focus({ preventScroll: true });
-    pintar("ficha faltan", cabecera(), h("main", {}, h("h1", {}, envio() ? "Ayudar con fotos" : "Qué falta por saber"),
+    pintar("ficha faltan", cabecera(), h("main", {}, h("div", { class: "titular" }, h("h1", {}, envio() ? "Ayudar con fotos" : "Qué falta por saber"), mascota(envio() ? "foto" : "duda")),
       h("p", {}, envio() ? "¿Estás en el súper? Elige un producto que falte y haz una foto de la etiqueta donde pone el origen." : "Estos son los productos de los que todavía no sabemos el origen."),
       avisoSinRed("Podrás enviar las fotos cuando la recuperes."), saltos, zona), barraHabitual("Escanear"));
     refrescar();

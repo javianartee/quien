@@ -78,6 +78,12 @@ El estado, la fuente y la fecha valen para toda la fila. Si algún dato tiene ot
 
 La web solo muestra un dato si está Confirmado y tiene fuente y fecha. Si falta algo, dice «No lo hemos encontrado».
 
+## Los colores y la mascota
+
+Los tres colores están al principio de `estilos.css` (`--hoja`, `--tomate` y `--lechuga`) y, para los dibujos, al principio de `mascota.js`. Si cambias uno, cámbialo en los dos sitios.
+
+La mascota sale al buscar, cuando no se sabe algo y al pedir o agradecer una foto. No sale junto a un origen conocido, para que no parezca que se alegra más por un país que por otro.
+
 ## Completar los productos que faltan
 
 «Ayudar con fotos», en la portada, enseña 34 productos de compra habitual en cada supermercado de `completar`, en `config.js`, y cuáles faltan. Al añadir uno a `origenes.csv`, pasa solo a «Ya lo sabemos».

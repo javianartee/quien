@@ -1,6 +1,7 @@
 // Pantallas de la lista de la compra. Las piezas comunes (h, boton, pintar…) llegan desde app.js.
 import { PAISES, PISTAS, buscarProductos, clasificar, enSuper, esAntiguo, esDe, interpretar, nombreDe, porcentaje, productoDe, resultado, separarArticulos } from "./origenes.js";
 import { clave, hoyISO, leerFecha } from "./nucleo.js";
+import { mascota } from "./mascota.js";
 import { GUIAS, dibujo, enviarFoto, nombreFuente, prepararFoto, tipoDePista } from "./etiqueta.js";
 
 const GUARDADO = "lista-compra";
@@ -264,7 +265,7 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
         vuelta: `${location.origin}${location.pathname}?v=gracias${guardado ? "&g=1" : ""}${en ? `&en=${encodeURIComponent(donde)}` : ""}` });
     };
     pintar("ficha compra ayuda", cabecera(),
-      h("main", {}, h("h1", {}, destino ? "Ayúdanos con una foto" : "¿Qué origen pone?"),
+      h("main", {}, destino ? h("div", { class: "titular" }, h("h1", {}, "Ayúdanos con una foto"), mascota("foto")) : h("h1", {}, "¿Qué origen pone?"),
         h("p", { class: "resumen" }, h("strong", {}, nombre || "Producto"), codigo ? h("span", {}, `Código: ${codigo}`) : en && h("span", {}, corto(donde))),
         h("form", { onsubmit: (ev) => { ev.preventDefault(); if (destino) enviar(); else guardarAqui(); } },
           h("section", { class: "paso" }, h("h2", {}, "Mira dónde lo pone"), cambiarTipo, guia),
@@ -281,7 +282,7 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
   }
 
   function verGracias({ g, en }) {
-    pintar("ficha compra", cabecera(), h("main", {}, h("h1", {}, "Gracias por la foto"),
+    pintar("ficha compra", cabecera(), h("main", {}, h("div", { class: "titular" }, h("h1", {}, "Gracias por la foto"), mascota("saluda")),
       h("p", {}, "La miraremos y, si se lee bien, añadiremos el origen para todo el mundo."), g && h("p", {}, "Mientras tanto, en este móvil ya sale lo que has puesto."),
       en ? boton("Seguir con los que faltan", () => ir({ v: "faltan", en }), { clase: "principal", ic: "foto" }) : boton("Escanear otro", () => ir({ v: "escanear" }), { clase: "principal", ic: "barras" }), boton("Ir a la lista de la compra", () => ir({ v: "compra" }), { clase: "linea", ic: "lista" })));
   }

@@ -10,6 +10,7 @@ import {
 import { abrirCamara, leerFoto, precargarLector } from "./camara.js";
 import { crearRopa } from "./ropa.js";
 import { crearCompra } from "./compra.js";
+import { mascota } from "./mascota.js";
 import { crearFaltan } from "./faltan.js";
 import { enSuper, esAntiguo, leerOrigenes, procedencia, productoDe, tipoProducto } from "./origenes.js";
 import { GUIAS, destinoFotos, nombreFuente, tipoDe } from "./etiqueta.js";
@@ -152,14 +153,12 @@ function verInicio() {
   };
   const deInfo = h("button", { class: "texto", type: "button", onclick: () => ir({ v: "info" }) }, deRopa ? "De dónde salen los datos" : "Cómo lo sabemos");
   pintar(`inicio ${puerta}`,
-    deRopa ? h("div", { class: "tela", "aria-hidden": "true" }) : h("div", { class: "barras", "aria-hidden": "true" },
-      // Un código de barras que echa raíces: ancho y largo de cada barra.
-      ["34", "11", "23", "12", "15", "42", "13", "21", "35", "14", "11", "24", "41", "13", "25", "12", "33", "11", "24", "22", "15", "43", "11", "14", "32", "25", "12", "23"].map(([a, l]) => h("i", { class: `b${a} l${l}` }))),
-    h("main", {},
-      h("h1", {}, deRopa ? "¿De qué está hecha?" : config.nombre),
-      h("p", {}, deRopa ? "Copia la etiqueta de una prenda o busca su marca."
-        : "Mira de dónde viene lo que compras y de qué empresa es."),
-      !deRopa && avisoSinRed("Puedes buscar marcas. Para escanear productos hace falta conexión.")),
+    deRopa && h("div", { class: "tela", "aria-hidden": "true" }),
+    deRopa ? h("main", {}, h("h1", {}, "¿De qué está hecha?"), h("p", {}, "Copia la etiqueta de una prenda o busca su marca."))
+      // Un nombre corto se escribe enorme; uno largo, a tamaño normal.
+      : h("main", {}, h("h1", { class: config.nombre.length < 6 && "letrero" }, config.nombre),
+        h("div", { class: "bienvenida" }, h("p", {}, "Mira de dónde viene lo que compras y de qué empresa es."), mascota("busca", { sobreOscuro: true })),
+        avisoSinRed("Puedes buscar marcas. Para escanear productos hace falta conexión.")),
     h("nav", { class: "acciones", "aria-label": "Empezar" },
       config.ropa && h("div", { class: "puertas" }, Object.entries(PUERTAS).map(([z, [texto, ic]]) =>
         h("button", { type: "button", "aria-current": z === puerta && "page", onclick: () => cambiar(z) }, icono(ic), h("span", {}, texto)))),
@@ -193,7 +192,7 @@ function verEscaner() {
   pintar("escaner", 
     h("header", { class: "cabecera" },
       h("button", { class: "volver", type: "button", onclick: volver }, icono("atras"), h("span", {}, "Volver")), luz),
-    h("main", {}, h("h1", { class: "oculto" }, "Escanear"), video, h("div", { class: "marco", "aria-hidden": "true" }), pista),
+    h("main", {}, h("h1", { class: "oculto" }, "Escanear"), video, h("div", { class: "marco", "aria-hidden": "true" }, mascota("busca", { sobreOscuro: true })), pista),
     barra(boton("Escribir código", () => ir({ v: "codigo" }, { sustituir: true }), { clase: "principal", ic: "teclado" }), botonFoto()));
 
   let control = null, reloj;
@@ -237,7 +236,7 @@ function botonFoto() {
       if (!archivo) return;
       alSalir?.(); alSalir = null;
       const mio = ++turno;
-      pintar("ficha", cabecera(), h("main", {}, h("h1", {}, "Leyendo la foto…")));
+      pintar("ficha", cabecera(), buscando("Leyendo la foto…"));
       const codigo = await leerFoto(archivo).catch(() => null);
       if (mio !== turno) return;
       if (codigo) return ir({ c: codigo }, { sustituir: true });
@@ -391,7 +390,7 @@ async function verProducto(texto) {
   const mio = turno;
   const { codigo } = leerCodigo(texto);
   if (!codigo) return ir({ v: "codigo" }, { sustituir: true });
-  pintar("ficha", cabecera(), h("main", {}, h("h1", { class: "cargando" }, "Buscando el producto…"), h("p", {}, `Código ${codigo}`)), barraHabitual());
+  pintar("ficha", cabecera(), buscando("Buscando el producto…", `Código ${codigo}`), barraHabitual());
   const [r] = await Promise.all([consultarProducto(codigo), tablaLista]);
   if (mio !== turno) return;
 
@@ -415,7 +414,7 @@ async function verProducto(texto) {
       return pantalla("No sabemos la marca", ["Este código no está en Open Food Facts, pero sí conocemos su origen."], escaneado(origen), hojaOrigen(origen),
         boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "linea" }));
     }
-    return pantalla("No encontramos este código",
+    return pantalla(conMascota("No encontramos este código", "duda"),
       [`El código ${codigo} no está en Open Food Facts ni en sus bases de cosmética e higiene, que son las que usamos.`, "Mira la marca en el envase y búscala por nombre."],
       boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "linea" }),
       !r.ejemplo && boton(destinoFotos(config) ? "Enviar una foto del origen" : "Apuntar su origen", () => ir({ v: "apuntar", b: codigo }), { clase: "linea", ic: destinoFotos(config) ? "foto" : "etiqueta" }),
@@ -425,15 +424,18 @@ async function verProducto(texto) {
     const alVolver = () => { if (mio === turno) mostrar(); };
     addEventListener("online", alVolver, { once: true });
     alSalir = () => removeEventListener("online", alVolver);
-    return pantalla("Sin conexión", [`No podemos consultar el código ${codigo}. Si dejas esta pantalla abierta, lo buscaremos en cuanto vuelva la conexión.`, "Mientras tanto puedes buscar la marca por su nombre."],
+    return pantalla(conMascota("Sin conexión", "duda"), [`No podemos consultar el código ${codigo}. Si dejas esta pantalla abierta, lo buscaremos en cuanto vuelva la conexión.`, "Mientras tanto puedes buscar la marca por su nombre."],
       boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "linea" }), reintentar);
   }
   if (r.tipo === "saturado") return pantalla("Demasiadas consultas seguidas", ["Open Food Facts pide esperar un poco. Prueba otra vez dentro de un minuto."], reintentar);
-  return pantalla("No hemos podido consultar el producto", ["Open Food Facts no responde ahora mismo. Vuelve a intentarlo o busca la marca por su nombre."], reintentar,
+  return pantalla(conMascota("No hemos podido consultar el producto", "duda"), ["Open Food Facts no responde ahora mismo. Vuelve a intentarlo o busca la marca por su nombre."], reintentar,
     boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "linea" }));
 }
+// Mientras se busca: la mascota mira con la lupa.
+const buscando = (titulo, detalle) => h("main", { class: "buscando" }, mascota("busca"), h("h1", {}, titulo), detalle && h("p", {}, detalle));
+const conMascota = (titulo, postura) => h("div", { class: "titular" }, h("h1", {}, titulo), mascota(postura));
 const pantalla = (titulo, parrafos, ...resto) =>
-  pintar("ficha", cabecera(), h("main", {}, h("h1", {}, titulo), parrafos.filter(Boolean).map((t) => h("p", {}, t)), ...resto), barraHabitual());
+  pintar("ficha", cabecera(), h("main", {}, typeof titulo === "string" ? h("h1", {}, titulo) : titulo, parrafos.filter(Boolean).map((t) => h("p", {}, t)), ...resto), barraHabitual());
 
 function fuenteProducto(origen) {
   if (origen.ejemplo) {
@@ -648,7 +650,8 @@ function hojaOrigen(origen, marca = null, deRopa = false) {
       : d.estado === "sin_verificar" ? [...(d.pone ? ["Pone: ", h("strong", {}, `«${d.pone.replace(/\.$/, "")}»`), ". "] : []), d.detalle ? `${d.detalle} ` : "", "Lo han anotado usuarios de ", paginaDe(origen), ". Compruébalo en la etiqueta."]
         : [...(d.pone ? ["En la base abierta solo pone: ", h("strong", {}, `«${d.pone.replace(/\.$/, "")}»`), ". "] : []), GUIAS[tipo].corto, fotos ? " Si nos mandas una foto, lo añadimos para todos." : ""];
   return h("section", { class: `procede ${d.tipo}` },
-    h("h2", {}, d.titulo), h("p", { class: `valor ${d.valor ? talla(d.valor) : "vacio"}` }, d.valor || "No lo sabemos"),
+    ...(d.valor ? [h("h2", {}, d.titulo), h("p", { class: `valor ${talla(d.valor)}` }, d.valor)]
+      : [h("div", { class: "frente" }, h("div", {}, h("h2", {}, d.titulo), h("p", { class: "valor vacio" }, "No lo sabemos")), mascota("duda"))]),
     d.hecho && h("p", { class: "ademas" }, `Elaborado o envasado en ${d.hecho}`),
     d.tipo === "parcial" && comida && h("p", { class: "ademas" }, "No sabemos de dónde viene la materia prima."),
     h("p", { class: "nota" }, ["confirmado", "sin_verificar"].includes(d.estado) && h("strong", {}, d.esGeneral ? "No es un dato de este envase. " : d.estado === "confirmado" ? "Confirmado. " : "Sin verificar. "), nota),
@@ -684,7 +687,7 @@ const elegirMarca = (r, alElegir) => h("section", {}, h("h2", {}, "Hay varias co
 // Una marca escrita a mano que no está en la tabla.
 async function verAbierta(marca, id) {
   const mio = turno, pedir = boton("Solicitar esta marca", () => ir({ v: "mensaje", tipo: "marca", marca }), { clase: "linea" });
-  pintar("ficha", cabecera(), h("main", {}, h("h1", { class: "cargando" }, "Mirando de qué grupo es…"), h("p", {}, marca)), barraHabitual("Escanear"));
+  pintar("ficha", cabecera(), buscando("Mirando de qué grupo es…", marca), barraHabitual("Escanear"));
   const [r] = await Promise.all([preguntarGrupo(marca, { id }), tablaLista]);
   if (mio !== turno) return;
   if (r.tipo === "grupo") {

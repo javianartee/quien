@@ -1,4 +1,5 @@
 // Dónde pone el origen en cada tipo de producto, y cómo enviar una foto de esa parte.
+import { COLORES } from "./mascota.js";
 import { hoyISO } from "./nucleo.js";
 
 const MALDITA = "https://maldita.es/prebunking/20261223/de-donde-viene-tu-filete-guia-para-leer-el-origen-de-la-carne-en-el-super/";
@@ -44,7 +45,7 @@ export const nombreFuente = (url) => { const u = new URL(url); return /\/etiquet
 
 const NS = "http://www.w3.org/2000/svg";
 const s = (etiqueta, attrs, ...hijos) => { const el = document.createElementNS(NS, etiqueta); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); el.append(...hijos); return el; };
-const OSCURO = "#351b42", GRIS = "#b7a6c2", YEMA = "#ffc93c", BLANCO = "#ffffff", MEDIA = "#5a3a6b";
+const { hoja: OSCURO, gris: GRIS, tomate: TOMATE, blanco: BLANCO, media: MEDIA, tinta: TINTA } = COLORES;
 const linea = { fill: "none", stroke: OSCURO, "stroke-width": 3, "stroke-linejoin": "round", "stroke-linecap": "round" };
 const SILUETAS = {
   carne: () => [s("rect", { x: 8, y: 52, width: 112, height: 84, rx: 12, ...linea, fill: BLANCO }), s("path", { d: "M26 98c0-20 20-30 40-27s36 8 36 25-18 24-40 23-36-4-36-21Z", ...linea }), s("path", { d: "M44 94c6-8 18-8 26-2", ...linea })],
@@ -52,7 +53,7 @@ const SILUETAS = {
   fruta: () => [s("path", { d: "M64 66c-12-10-42-8-42 24 0 26 18 44 30 44 6 0 8-3 12-3s6 3 12 3c12 0 30-18 30-44 0-32-30-34-42-24Z", ...linea, fill: BLANCO }), s("path", { d: "M64 66c0-12 4-20 14-26", ...linea })],
   leche: () => [s("path", { d: "M30 74l14-28h42l14 28v66H30ZM30 74h70M44 46h42v-8H44Z", ...linea, fill: BLANCO }), s("path", { d: "M48 100c8-8 16 8 24 0s10-2 12 0", ...linea })],
   envasado: () => [s("path", { d: "M38 36h52v14c10 6 12 12 12 22v56a10 10 0 0 1-10 10H36a10 10 0 0 1-10-10V72c0-10 2-16 12-22Z", ...linea, fill: BLANCO }), s("path", { d: "M38 50h52M26 84h76M26 116h76", ...linea })],
-  ropa: () => [s("path", { d: "M44 38 10 58l14 26 14-6v62h52V78l14 6 14-26-34-20a20 20 0 0 1-40 0Z", ...linea, fill: BLANCO }), s("rect", { x: 54, y: 62, width: 20, height: 14, rx: 2, fill: YEMA, stroke: OSCURO, "stroke-width": 3 })],
+  ropa: () => [s("path", { d: "M44 38 10 58l14 26 14-6v62h52V78l14 6 14-26-34-20a20 20 0 0 1-40 0Z", ...linea, fill: BLANCO }), s("rect", { x: 54, y: 62, width: 20, height: 14, rx: 2, fill: TOMATE, stroke: OSCURO, "stroke-width": 3 })],
   otro: () => [s("path", { d: "M52 34h24v16H52ZM40 66a16 16 0 0 1 16-16h16a16 16 0 0 1 16 16v64a10 10 0 0 1-10 10H50a10 10 0 0 1-10-10Z", ...linea, fill: BLANCO }), s("path", { d: "M40 82h48M40 116h48", ...linea })],
 };
 export function dibujo(tipo) {
@@ -60,7 +61,7 @@ export function dibujo(tipo) {
   if (tipo === "huevos") {
     const letra = (x, t, extra = {}) => s("text", { x, y: 98, "font-size": 34, "font-weight": 800, "text-anchor": "middle", fill: OSCURO, ...extra }, t);
     return svg(s("path", { d: "M170 10c60 0 132 46 132 90 0 40-60 66-132 66S38 140 38 100c0-44 72-90 132-90Z", ...linea, fill: BLANCO }),
-      s("rect", { x: 118, y: 66, width: 56, height: 42, rx: 8, fill: YEMA }), letra(100, "1", { fill: MEDIA, "font-weight": 500 }), letra(146, "ES"), letra(228, "00000", { fill: MEDIA, "font-weight": 500 }),
+      s("rect", { x: 118, y: 66, width: 56, height: 42, rx: 8, fill: TOMATE }), letra(100, "1", { fill: MEDIA, "font-weight": 500 }), letra(146, "ES", { fill: TINTA }), letra(228, "00000", { fill: MEDIA, "font-weight": 500 }),
       s("path", { d: "M146 112v12", ...linea }), s("text", { x: 146, y: 145, "font-size": 20, "font-weight": 700, "text-anchor": "middle", fill: OSCURO }, "El país"));
   }
   const alto = 116, paso = alto / g.filas.length, y0 = 22;
@@ -68,7 +69,7 @@ export function dibujo(tipo) {
     s("rect", { x: 156, y: 8, width: 178, height: 160, rx: 10, fill: BLANCO, stroke: OSCURO, "stroke-width": 3 }),
     ...g.filas.flatMap((f, i) => {
       const y = y0 + i * paso;
-      return f.startsWith("*") ? [s("rect", { x: 164, y: y - 3, width: 162, height: 27, rx: 5, fill: YEMA }), s("text", { x: 171, y: y + 17, "font-size": 19, "font-weight": 800, fill: OSCURO }, `${f.slice(1)} …`)]
+      return f.startsWith("*") ? [s("rect", { x: 164, y: y - 3, width: 162, height: 27, rx: 5, fill: TOMATE }), s("text", { x: 171, y: y + 17, "font-size": 19, "font-weight": 800, fill: TINTA }, `${f.slice(1)} …`)]
         : [s("rect", { x: 170, y: y + 8, width: [120, 146, 96, 132][i % 4], height: 8, rx: 4, fill: GRIS })];
     }),
     // El código de barras y el óvalo, tachados: no dicen el origen.
