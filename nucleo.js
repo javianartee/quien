@@ -394,7 +394,8 @@ export const separarMarcas = (texto) =>
 const DE_EMPRESA = new Set(("y and und et aliment s a l u c sa sl sau slu sca sc nv bv bvba ag ab as gmbh kg srl spa sas sarl ltd limited plc inc llc co " +
   "company corp corporation holding international internacional services service technical commerciale comercial societe des produits the " +
   "espana spain espagne iberica iberia france francia deutschland germany schweiz suisse switzerland belgium belgie belgique belux benelux " +
-  "nederland netherlands uk italia italy portugal europe europa sverige norge").split(" "));
+  "nederland netherlands uk italia italy portugal europe europa sverige norge " +
+  "retail supermercado supermercados stiftung einkauf ohg se centros comerciales").split(" "));
 const DE_GRUPO = new Set(["grupo", "group", "corporacion", "cooperativa"]);
 // Nombres de empresa que no llevan la marca escrita igual.
 const OTRO_NOMBRE = { hjheinzfoods: "heinz", hjheinz: "heinz", };
