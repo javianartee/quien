@@ -5,12 +5,13 @@ import {
   enlaceWikipedia, leerCodigo, leerCSV, leerRespuestaOFF, nombreVisible,
   buscarSupermercados, leerSupermercados, paisesDe, separarLista,
   nacionalidad, nacimiento, textoNacimiento, fraseDirectivo, lugarSede,
-  esRopa, conFuentePropia, ordenCompradores, empresaDeLaTabla,
+  esRopa, conFuentePropia, normalizar, ordenCompradores, empresaDeLaTabla,
 } from "./nucleo.js";
 import { abrirCamara, leerFoto, precargarLector } from "./camara.js";
 import { crearRopa } from "./ropa.js";
 import { crearCompra } from "./compra.js";
-import { leerOrigenes, procedencia } from "./origenes.js";
+import { crearFaltan } from "./faltan.js";
+import { enSuper, esAntiguo, leerOrigenes, procedencia, productoDe, tipoProducto } from "./origenes.js";
 import { GUIAS, destinoFotos, nombreFuente, tipoDe } from "./etiqueta.js";
 import { paginaWikidata, preguntarGrupo } from "./abierta.js";
 
@@ -46,6 +47,7 @@ const TRAZOS = {
   quitar: "M6 6l12 12M18 6 6 18",
   lista: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
   fuera: "M9 5H5v14h14v-4M13 5h6v6M19 5l-9 9",
+  bien: "M5 12.5 10 17.5 19.5 7",
 };
 function icono(nombre) {
   const ns = "http://www.w3.org/2000/svg";
@@ -84,7 +86,7 @@ function pintar(clase, ...contenido) {
   if (titulo) {
     titulo.tabIndex = -1;
     titulo.focus({ preventScroll: true });
-    document.title = titulo.textContent === config.nombre ? config.nombre : `${titulo.textContent} – ${config.nombre}`;
+    document.title = titulo.textContent === config.nombre ? `${config.nombre}: ${config.lema[0].toLowerCase()}${config.lema.slice(1)}` : `${titulo.textContent} – ${config.nombre}`;
   }
 }
 const cabecera = () =>
@@ -126,9 +128,10 @@ function mostrar() {
   if (actual.m) return verMarca(actual.m);
   if (actual.s) return verSupermercado(actual.s);
   if (actual.w) return verAbierta(actual.w, actual.q);
-  ({ escanear: verEscaner, buscar: verBuscador, codigo: verTeclado, info: verInfo, supermercados: verSupermercados, moda: verModa, mensaje: verMensaje,
-    etiqueta: ropa.verEtiqueta, pegar: ropa.verPegar, prenda: () => ropa.verPrenda(actual), fibras: ropa.verFibras, fibra: () => ropa.verFibra(actual),
-    compra: compra.verLista, mejor: compra.verMejor, comparar: () => compra.verComparar(actual), apuntar: () => compra.verApuntar(actual), gracias: () => compra.verGracias(actual) }[actual.v] ?? verInicio)();
+  // La ropa y «Mejor súper» se encienden y se apagan en config.js.
+  const deRopa = config.ropa ? { moda: verModa, etiqueta: ropa.verEtiqueta, pegar: ropa.verPegar, prenda: () => ropa.verPrenda(actual), fibras: ropa.verFibras, fibra: () => ropa.verFibra(actual) } : {};
+  ({ escanear: verEscaner, buscar: verBuscador, codigo: verTeclado, info: verInfo, supermercados: verSupermercados, mensaje: verMensaje, ...deRopa, faltan: () => faltan.verFaltan(actual),
+    compra: compra.verLista, mejor: config.mejorSuper ? compra.verMejor : () => compra.verComparar({}), comparar: () => compra.verComparar(actual), apuntar: () => compra.verApuntar(actual), gracias: () => compra.verGracias(actual) }[actual.v] ?? verInicio)();
 }
 
 // ---------- Inicio ----------
@@ -136,6 +139,7 @@ function mostrar() {
 // Dos puertas: el súper y la ropa. Se abre por la última que usaste en este móvil.
 const PUERTAS = { super: ["Súper", "carro"], ropa: ["Ropa", "camiseta"] };
 function puertaActual() {
+  if (!config.ropa) return "super";
   if (Object.hasOwn(PUERTAS, actual.z ?? "")) return actual.z;
   try { return localStorage.getItem("puerta") === "ropa" ? "ropa" : "super"; } catch { return "super"; }
 }
@@ -146,17 +150,18 @@ function verInicio() {
     ir({ z }, { sustituir: true });
     app.querySelector("[aria-current]")?.focus({ preventScroll: true });
   };
-  const deInfo = h("button", { class: "texto", type: "button", onclick: () => ir({ v: "info" }) }, "De dónde salen los datos");
+  const deInfo = h("button", { class: "texto", type: "button", onclick: () => ir({ v: "info" }) }, deRopa ? "De dónde salen los datos" : "Cómo lo sabemos");
   pintar(`inicio ${puerta}`,
     deRopa ? h("div", { class: "tela", "aria-hidden": "true" }) : h("div", { class: "barras", "aria-hidden": "true" },
-      [3, 1, 2, 1, 1, 4, 1, 2, 3, 1, 1, 2, 4, 1, 2, 1, 3, 1, 2, 2, 1, 4, 1, 1, 3, 2, 1, 2].map((n) => h("i", { class: `b${n}` }))),
+      // Un código de barras que echa raíces: ancho y largo de cada barra.
+      ["34", "11", "23", "12", "15", "42", "13", "21", "35", "14", "11", "24", "41", "13", "25", "12", "33", "11", "24", "22", "15", "43", "11", "14", "32", "25", "12", "23"].map(([a, l]) => h("i", { class: `b${a} l${l}` }))),
     h("main", {},
       h("h1", {}, deRopa ? "¿De qué está hecha?" : config.nombre),
       h("p", {}, deRopa ? "Copia la etiqueta de una prenda o busca su marca."
-        : "Mira de dónde viene cada producto y de qué empresa es."),
+        : "Mira de dónde viene lo que compras y de qué empresa es."),
       !deRopa && avisoSinRed("Puedes buscar marcas. Para escanear productos hace falta conexión.")),
     h("nav", { class: "acciones", "aria-label": "Empezar" },
-      h("div", { class: "puertas" }, Object.entries(PUERTAS).map(([z, [texto, ic]]) =>
+      config.ropa && h("div", { class: "puertas" }, Object.entries(PUERTAS).map(([z, [texto, ic]]) =>
         h("button", { type: "button", "aria-current": z === puerta && "page", onclick: () => cambiar(z) }, icono(ic), h("span", {}, texto)))),
       ...(deRopa ? [
         boton("Escribir la etiqueta", ropa.empezar, { clase: "principal enorme", ic: "etiqueta" }),
@@ -172,7 +177,7 @@ function verInicio() {
         h("div", { class: "pareja baja" },
           boton("Supermercados", () => ir({ v: "supermercados" }), { clase: "claro", ic: "tienda" }),
           boton("Escribir código", () => ir({ v: "codigo" }), { clase: "claro", ic: "teclado" })),
-      ]), deInfo));
+      ]), h("div", { class: "enlaces" }, !deRopa && h("button", { class: "texto", type: "button", onclick: () => ir({ v: "faltan" }) }, destinoFotos(config) ? "Ayudar con fotos" : "Qué falta por saber"), deInfo)));
 }
 const avisoSinRed = (texto) => navigator.onLine ? null
   : h("p", { class: "sinred" }, icono("sinred"), h("span", {}, h("strong", {}, "Sin conexión. "), texto));
@@ -287,7 +292,7 @@ function verTeclado() {
       h("form", { onsubmit: enviar, novalidate: true },
         h("label", { for: "codigo" }, "Los números que hay debajo de las barras"),
         entrada, error,
-        boton("Ver empresa", null, { clase: "principal", tipo: "submit" })),
+        boton("Ver producto", null, { clase: "principal", tipo: "submit" })),
       config.mostrarEjemplos && h("section", { class: "pruebas" },
         h("h2", {}, "Códigos de ejemplo"),
         h("ul", { class: "lista" }, Object.entries(PRODUCTOS_EJEMPLO).map(([codigo, p]) =>
@@ -370,7 +375,7 @@ async function consultarProducto(codigo) {
     return { tipo: navigator.onLine ? "fallo" : "sin-red" };
   }
 }
-const CAMPOS = "code,product_name,product_name_es,brands,origins,origins_tags,categories_tags,manufacturing_places,emb_codes,selected_images,image_front_small_url,ingredients_text,ingredients_text_es,last_modified_t";
+const CAMPOS = "code,product_name,product_name_es,brands,origins,origins_tags,origin,origin_es,producer,producer_es,labels_tags,categories_tags,manufacturing_places,emb_codes,selected_images,image_front_small_url,ingredients_text,ingredients_text_es,last_modified_t";
 async function pedir(base, codigo) {
   const corte = new AbortController();
   const reloj = setTimeout(() => corte.abort(), 10000);
@@ -404,6 +409,7 @@ async function verProducto(texto) {
   if (r.tipo === "no-existe") {
     // Aunque no esté en las bases abiertas, puede que tengamos su ficha o que lo hayas apuntado tú.
     const ficha = origenes.find((f) => f.codigo === codigo && f.origen), mio2 = compra.apuntado(codigo);
+    if (!r.ejemplo && !ficha && !mio2) faltan.anotar(codigo, "", "fuera");
     if (ficha || mio2) {
       const origen = { codigo, producto: ficha?.articulo || mio2.articulo, marcas: [], base: "food" };
       return pantalla("No sabemos la marca", ["Este código no está en Open Food Facts, pero sí conocemos su origen."], escaneado(origen), hojaOrigen(origen),
@@ -475,7 +481,7 @@ const notaFuente = (d) => h("span", { class: "nota" },
 function filaFabricacion(origen, general, pista = "Mira en el envase «Fabricado en» o el óvalo con las letras del país.") {
   // Arriba ya se dice en grande: aquí solo sale si añade algo.
   const yaDicho = origen ? origen.fabricado && !origen.plantas?.length && !general?.valor && !compra.apuntado(origen.codigo) && clave(paisesDe(origen.fabricado).join("")) === clave(origen.fabricado) : general?.valor;
-  if (yaDicho) return null;
+  if (yaDicho || (origen?.procede?.hechos?.length && !origen.fabricado && !origen.plantas?.length && !general?.valor)) return null;
   const lineas = [];
   const deOFF = () => h("span", { class: "nota" }, "Sin verificar: lo han anotado usuarios de ", paginaDe(origen), ". Compruébalo en el envase.");
   if (origen?.fabricado) {
@@ -521,6 +527,11 @@ function masInformacion(fila, grupo) {
   if (!grupo.valor || esEjemplo(fila.marca)) return null;
   return h("p", { class: "mas" }, enlace(`Buscar ${grupo.valor} en Wikipedia`, `https://es.wikipedia.org/w/index.php?search=${encodeURIComponent(grupo.valor)}`));
 }
+
+// Quién hace este producto según su etiqueta. Suele ser otra empresa distinta de la marca.
+const filaProductor = (origen) => origen?.productor && h("div", {}, h("dt", {}, "Quién hace este producto"), h("dd", {},
+  h("strong", { class: "largo" }, `«${origen.productor}»`), h("span", { class: "estado sin_verificar" }, "Sin verificar"),
+  h("span", { class: "nota" }, "Lo que pone la etiqueta, anotado por usuarios de ", paginaDe(origen), ".")));
 
 const linea = (texto, clase = "") => h("span", { class: `eslabon ${clase}` }, icono("flecha"), h("span", {}, texto));
 const talla = (t) => (t.length > 34 ? "largo" : t.length > 20 ? "medio" : "");
@@ -577,7 +588,8 @@ function pintarFicha(fila, origen = null, otras = []) {
         dueno.valor && filaDato("De quién es", dueno),
         filaDato("Sede", sede, lugar ? "" : "No hemos encontrado la ciudad.", lugar),
         filaDato("Quién la dirige", directivo, "", fila.directivo_cargo, undefined, { nac, nace }),
-        !(deRopa && !fabricante.valor) && filaDato("Fabricante", fabricante, origen ? "Dato general de la marca. Puede variar según el producto: compruébalo en el envase." : "Puede variar según el producto.")),
+        filaProductor(origen),
+        !(deRopa && !fabricante.valor) && !(origen?.productor && !fabricante.valor) && filaDato("Fabricante", fabricante, origen ? "Dato general de la marca. Puede variar según el producto: compruébalo en el envase." : "Puede variar según el producto.")),
       origen && ingredientes(origen),
       deRopa && hermanas(fila),
       dondeSeVende(fila),
@@ -609,23 +621,39 @@ function dosRespuestas(origenProducto, empresa) {
   colocar();
   return caja;
 }
+// Lo que la cadena dice de todo ese producto en su propia marca: «toda la leche de Dia es de España».
+function datoGeneral(origen) {
+  const tipo = origen && !origen.ejemplo && (origen.base ?? "food") === "food" ? tipoProducto(origen.categorias) : "";
+  if (!tipo) return null;
+  const mia = (suya) => origen.marcas.some((m) => { const a = normalizar(m), b = normalizar(suya); return b && (a === b || a.startsWith(`${b} `)); });
+  const tienda = supers.find((s) => [s.nombre, ...separarLista(s.datos.marcas)].some(mia)) ?? supers.find((s) => filas.some((f) => mia(f.marca) && delSuper(s, f)));
+  return tienda ? enSuper(origenes, tipo, tienda.nombre).find((f) => f.alcance === "marca" && f.origen) ?? null : null;
+}
+// El mismo producto en otros supermercados, si sabemos algo de al menos dos.
+function enOtros(origen) {
+  const tipo = origen && !origen.ejemplo ? tipoProducto(origen.categorias) : "";
+  if (!tipo || new Set(origenes.filter((f) => f.producto === tipo && f.origen).map((f) => clave(f.supermercado))).size < 2) return null;
+  return h("button", { class: "texto oscuro", type: "button", onclick: () => ir({ v: "comparar", p: tipo }) }, `Comparar ${productoDe(tipo).nombre.toLowerCase()} en otros súper`);
+}
 function hojaOrigen(origen, marca = null, deRopa = false) {
   // Sin producto escaneado solo se enseña si se sabe dónde se fabrica la marca.
   if (!origen && !marca?.valor) return null;
   const comida = !deRopa && (!origen?.base || origen.base === "food" || origen.base === "petfood");
-  const d = procedencia({ origen, marca, comida, tabla: origen && origenes.find((f) => f.codigo && f.codigo === origen.codigo && f.origen), propio: origen && compra.apuntado(origen.codigo) });
+  const d = procedencia({ origen, marca, comida, general: datoGeneral(origen), tabla: origen && origenes.find((f) => f.codigo && f.codigo === origen.codigo && f.origen), propio: origen && compra.apuntado(origen.codigo) });
+  if (origen && !origen.ejemplo && comida) faltan.anotar(origen.codigo, origen.producto || origen.marcas[0], d.tipo, d.valor);
   const tipo = tipoDe({ base: origen?.base, categorias: origen?.categorias, deRopa }), fotos = destinoFotos(config);
   const apuntar = origen && !origen.ejemplo && boton(fotos ? "Ayudar con una foto" : "Apuntar lo que pone la etiqueta", () => ir({ v: "apuntar", b: origen.codigo, t: tipo, ...(origen.producto && { n: origen.producto.slice(0, 60) }) }), { clase: "linea", ic: fotos ? "foto" : "etiqueta" });
   const nota = d.estado === "propio" ? ["Lo apuntaste tú de la etiqueta. ", h("button", { type: "button", class: "enlinea", onclick: () => { compra.olvidar(origen.codigo); mostrar(); } }, "Borrar")]
-    : d.estado === "confirmado" ? [`${d.detalle ? `${d.detalle} ` : ""}Fuente: `, enlace(nombreFuente(d.fuente), d.fuente), `, ${fechaLarga(d.fecha)}.`]
-      : d.estado === "sin_verificar" ? [d.detalle ? `${d.detalle} ` : "", "Lo han anotado usuarios de ", paginaDe(origen), ". Compruébalo en la etiqueta."]
-        : [GUIAS[tipo].corto, fotos ? " Si nos mandas una foto, lo añadimos para todos." : ""];
+    : d.estado === "confirmado" ? [`${d.detalle ? `${d.detalle} ` : ""}Fuente: `, enlace(nombreFuente(d.fuente), d.fuente), `, ${fechaLarga(d.fecha)}.`, d.esGeneral && esAntiguo(d.fecha) && " Puede haber cambiado."]
+      : d.estado === "sin_verificar" ? [...(d.pone ? ["Pone: ", h("strong", {}, `«${d.pone.replace(/\.$/, "")}»`), ". "] : []), d.detalle ? `${d.detalle} ` : "", "Lo han anotado usuarios de ", paginaDe(origen), ". Compruébalo en la etiqueta."]
+        : [...(d.pone ? ["En la base abierta solo pone: ", h("strong", {}, `«${d.pone.replace(/\.$/, "")}»`), ". "] : []), GUIAS[tipo].corto, fotos ? " Si nos mandas una foto, lo añadimos para todos." : ""];
   return h("section", { class: `procede ${d.tipo}` },
     h("h2", {}, d.titulo), h("p", { class: `valor ${d.valor ? talla(d.valor) : "vacio"}` }, d.valor || "No lo sabemos"),
     d.hecho && h("p", { class: "ademas" }, `Elaborado o envasado en ${d.hecho}`),
     d.tipo === "parcial" && comida && h("p", { class: "ademas" }, "No sabemos de dónde viene la materia prima."),
-    h("p", { class: "nota" }, ["confirmado", "sin_verificar"].includes(d.estado) && h("strong", {}, d.estado === "confirmado" ? "Confirmado. " : "Sin verificar. "), nota),
-    ["nada", "parcial"].includes(d.tipo) && apuntar);
+    h("p", { class: "nota" }, ["confirmado", "sin_verificar"].includes(d.estado) && h("strong", {}, d.esGeneral ? "No es un dato de este envase. " : d.estado === "confirmado" ? "Confirmado. " : "Sin verificar. "), nota),
+    d.choque && h("p", { class: "choque" }, h("strong", {}, "No coincide. "), "En ", paginaDe(origen), ` pone ${d.choque}. Mira la etiqueta: puede cambiar de un lote a otro.`),
+    ["nada", "parcial"].includes(d.tipo) && apuntar, enOtros(origen));
 }
 
 // «empresa» es lo que ya teníamos comprobado de ese grupo, si está en la tabla.
@@ -683,7 +711,7 @@ function pintarDesconocida(marcas, origen) {
       parecidas.length > 0 && h("section", {}, h("h2", {}, "Marcas de nombre parecido"),
         h("p", { class: "nota" }, "Pueden no tener relación con este producto."),
         h("ul", { class: "lista" }, parecidas.map(({ fila }) => h("li", {}, h("button", { type: "button", onclick: () => ir({ m: clave(fila.marca) }) }, h("strong", {}, nombreVisible(fila.marca))))))),
-      h("dl", { class: "datos" }, filaFabricacion(origen, null)),
+      h("dl", { class: "datos" }, filaFabricacion(origen, null), filaProductor(origen) || null),
       ingredientes(origen),
       fuenteProducto(origen)),
     barraHabitual());
@@ -934,7 +962,9 @@ function verInfo() {
       h("p", {}, "Quien dirige una empresa cambia a menudo. Fíjate en la fecha en que se comprobó."),
       h("h2", {}, "De dónde viene el producto"),
       h("p", {}, "El país de la empresa no dice de dónde es lo que vende. Por eso enseñamos los dos datos por separado y con el mismo tamaño. Puedes elegir cuál ver primero."),
-      h("p", {}, "El origen sale, por este orden, de lo que tú apuntes de la etiqueta, de la ficha del supermercado o de lo que han anotado los usuarios de Open Food Facts. Si solo sabemos dónde se ha elaborado o envasado, lo decimos así: la materia prima puede venir de otro sitio."),
+      h("p", {}, "El origen sale, por este orden, de lo que tú apuntes de la etiqueta, de la ficha del supermercado o de lo que han anotado los usuarios de Open Food Facts, donde a veces copian la frase de la etiqueta. Cuando pone «Suele venir de», no es un dato de ese envase: es lo que la cadena o la OCU dicen de todo ese producto. Si solo sabemos dónde se ha elaborado o envasado, lo decimos así: la materia prima puede venir de otro sitio."),
+      h("p", {}, "Si dos fuentes no dicen lo mismo, te enseñamos las dos."),
+      h("p", {}, "¿Quieres añadir tú el origen? Con una cuenta gratuita en ", enlace("Open Food Facts", "https://es.openfoodfacts.org"), " lo escribes en la ficha del producto y aquí sale solo, para todo el mundo."),
       h("h2", {}, "Tus fotos de etiquetas"),
       h("p", {}, "Si falta el origen de un producto, puedes enviarnos una foto de la etiqueta. La miramos a mano antes de añadir nada y podemos publicarla como prueba del origen. Antes de salir de tu móvil, la foto se queda sin ubicación, hora ni modelo de móvil."),
       h("p", {}, "La hace llegar a nuestro correo ", enlace("FormSubmit", "https://formsubmit.co"), ", un servicio externo que dice no guardar las fotos y conservar el resto del mensaje 30 días."),
@@ -943,11 +973,13 @@ function verInfo() {
       h("p", {}, "La empresa puede tener la sede en un país y fabricar en otro. Por eso son dos datos separados."),
       h("h2", {}, "El código de barras y el país"),
       h("p", {}, "Los primeros números del código de barras no indican dónde se ha fabricado un producto. Por eso esta web nunca deduce de ellos el país."),
+      ...(config.ropa ? [
       h("h2", {}, "La ropa"),
       h("p", {}, "Lo que decimos de una prenda sale de la etiqueta que escribes y de tablas técnicas sobre cada fibra, con su enlace. No podemos comprobar si la etiqueta dice la verdad. En las mezclas hacemos una media según el peso de cada fibra: es una orientación nuestra, no una prueba de laboratorio."),
       h("p", {}, "La ley europea obliga a poner en la etiqueta todas las fibras y sus porcentajes, de mayor a menor. ", enlace("Leer la norma", "https://eur-lex.europa.eu/eli/reg/2011/1007/oj/spa"), "."),
       h("h2", {}, "Las marcas y tiendas de ropa"),
       h("p", {}, "Nadie publica cuántas prendas vende cada marca. Por eso las ordenamos por el número de personas que compran en cada una en España, según los estudios de Worldpanel (Kantar) que ha publicado la prensa. Las que no salen en esos estudios van por orden alfabético, sin puesto."),
+      ] : []),
       h("h2", {}, "La lista de la compra"),
       h("p", {}, "El origen de cada artículo sale de la ficha que el supermercado tiene en internet, con su enlace y la fecha en que se miró. Es una muestra: no están todos los artículos ni todos los supermercados."),
       h("p", {}, "No contamos como origen la zona de pesca ni el país donde algo se ha cocido o envasado, porque la materia prima puede venir de otro sitio. En productos elaborados, como el jamón o las aceitunas, enseñamos el país de origen que declara la ficha."),
@@ -956,7 +988,7 @@ function verInfo() {
       h("h2", {}, "Cuando una marca no está en la lista"),
       h("p", {}, "Preguntamos a ", enlace("Wikidata", "https://www.wikidata.org"), " de qué grupo es. Es una base de datos abierta, con licencia CC0, que puede editar cualquiera. Por eso lo marcamos como «Sin verificar» y te enseñamos cómo describe la marca, para que veas si es la misma."),
       h("h2", {}, "Tu privacidad"),
-      h("p", {}, "No hay cuentas ni publicidad. La imagen de la cámara se analiza en tu móvil y no se envía. Al buscar un producto, su código se consulta en Open Food Facts y sus bases hermanas. Si la marca no está en nuestra lista, su nombre se consulta en Wikidata. Lo que escribes de tu ropa y tu lista de la compra no salen del móvil.")),
+      h("p", {}, `No hay cuentas ni publicidad. La imagen de la cámara se analiza en tu móvil y no se envía. Al buscar un producto, su código se consulta en Open Food Facts y sus bases hermanas. Si la marca no está en nuestra lista, su nombre se consulta en Wikidata. ${config.ropa ? "Lo que escribes de tu ropa, tu lista de la compra" : "Tu lista de la compra"} y lo que has escaneado se guardan solo en este móvil. Puedes borrar los escaneos en «Ayudar con fotos».`)),
     barraHabitual("Escanear"));
 }
 
@@ -964,8 +996,9 @@ function verInfo() {
 
 const ropa = crearRopa({ h, icono, boton, enlace, pintar, cabecera, barra, ir, respuesta, linea, fechaLarga });
 
-const compra = crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, ir, volver, fechaLarga, avisoSinRed, envio: () => destinoFotos(config),
-  datos: () => ({ supers, origenes, cargados: tablaLista, vigila: () => { const mio = turno; return () => mio === turno; } }) });
+const datos = () => ({ supers, origenes, cargados: tablaLista, vigila: () => { const mio = turno; return () => mio === turno; } }), envio = () => destinoFotos(config);
+const faltan = crearFaltan({ h, icono, boton, pintar, cabecera, barraHabitual, ir, avisoSinRed, datos, envio, prioritarios: config.completar ?? [] });
+const compra = crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, ir, volver, fechaLarga, avisoSinRed, envio, datos, conRopa: config.ropa, conMejor: config.mejorSuper, alEnviar: faltan.marcarEnviada });
 
 const cargarTabla = () => Promise.all([cargarMarcas(), cargarSupers(), cargarOrigenes()]);
 async function cargarOrigenes() {
@@ -983,7 +1016,7 @@ async function cargarMarcas() {
     if (!r.ok) throw new Error();
     const { filas: leidas, error } = leerCSV(decodificar(await r.arrayBuffer()));
     if (error) throw new Error(error);
-    filas = leidas.filter((f) => clave(f.marca) && (config.mostrarEjemplos || !esEjemplo(f.marca)));
+    filas = leidas.filter((f) => clave(f.marca) && (config.mostrarEjemplos || !esEjemplo(f.marca)) && (config.ropa || !esRopa(f)));
     tablaDisponible = true;
   } catch (e) {
     tablaDisponible = false;

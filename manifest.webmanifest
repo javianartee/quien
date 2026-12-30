@@ -1,6 +1,6 @@
 {
-  "name": "¿Quién hay detrás?",
-  "short_name": "¿Quién hay?",
+  "name": "Root: de dónde viene lo que compras",
+  "short_name": "Root",
   "lang": "es",
   "start_url": "./",
   "scope": "./",

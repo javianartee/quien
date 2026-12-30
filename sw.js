@@ -1,7 +1,7 @@
 // Guarda la web en el móvil para que se abra y busque marcas sin conexión.
 // Con conexión siempre pide la versión más reciente.
-const CACHE = "web-v2";
-const ARCHIVOS = ["./", "app.js", "nucleo.js", "fibras.js", "ropa.js", "abierta.js", "compra.js", "origenes.js", "etiqueta.js", "camara.js", "zxing.js", "zxing.wasm", "config.js", "ejemplos.js", "marcas.csv", "supermercados.csv", "origenes.csv",
+const CACHE = "web-v3";
+const ARCHIVOS = ["./", "app.js", "nucleo.js", "fibras.js", "ropa.js", "abierta.js", "compra.js", "origenes.js", "etiqueta.js", "faltan.js", "camara.js", "zxing.js", "zxing.wasm", "config.js", "ejemplos.js", "marcas.csv", "supermercados.csv", "origenes.csv",
   "estilos.css", "letra-500.woff2", "letra-700.woff2", "letra-800.woff2", "manifest.webmanifest", "icono-192.png"];
 const PESADOS = /\.(woff2|wasm)$/;
 

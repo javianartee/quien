@@ -456,23 +456,25 @@ export function cruzarMarcas(marcas, filas, supers = [], base = "") {
 // Los usuarios de Open Food Facts anotan el lugar en cualquier idioma y mezclado con direcciones.
 // Aquí se sacan los países que se reconocen, en español.
 let paisesConocidos = null;
-export function paisesDe(texto) {
-  if (!paisesConocidos) {
-    paisesConocidos = new Map([["angleterre", "GB"], ["england", "GB"], ["inglaterra", "GB"], ["uk", "GB"], ["usa", "US"], ["eeuu", "US"],
-      ["estadosunidos", "US"], ["holanda", "NL"], ["holland", "NL"], ["morocco", "MA"], ["maroc", "MA"]]);
-    try {
-      const abc = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
-      for (const idioma of ["es", "en", "fr", "de", "it", "nl", "pt", "ca"]) {
-        const nombres = new Intl.DisplayNames([idioma], { type: "region", fallback: "none" });
-        for (const x of abc) for (const y of abc) {
-          if (/^(EU|EZ|UN|UK|XA|XB|ZZ|QO)$/.test(x + y)) continue;
-          const n = nombres.of(x + y);
-          if (n && !paisesConocidos.has(clave(n))) paisesConocidos.set(clave(n), x + y);
-        }
+function mapaPaises() {
+  if (paisesConocidos) return paisesConocidos;
+  paisesConocidos = new Map([["angleterre", "GB"], ["england", "GB"], ["inglaterra", "GB"], ["uk", "GB"], ["usa", "US"], ["eeuu", "US"],
+    ["estadosunidos", "US"], ["holanda", "NL"], ["holland", "NL"], ["morocco", "MA"], ["maroc", "MA"]]);
+  try {
+    const abc = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+    for (const idioma of ["es", "en", "fr", "de", "it", "nl", "pt", "ca"]) {
+      const nombres = new Intl.DisplayNames([idioma], { type: "region", fallback: "none" });
+      for (const x of abc) for (const y of abc) {
+        if (/^(EU|EZ|UN|UK|XA|XB|ZZ|QO)$/.test(x + y)) continue;
+        const n = nombres.of(x + y);
+        if (n && !paisesConocidos.has(clave(n))) paisesConocidos.set(clave(n), x + y);
       }
-    } catch { /* se queda con la lista corta */ }
-  }
-  const codigos = new Set(String(texto ?? "").split(",").map((t) => paisesConocidos.get(clave(t))).filter(Boolean));
+    }
+  } catch { /* se queda con la lista corta */ }
+  return paisesConocidos;
+}
+export function paisesDe(texto) {
+  const codigos = new Set(String(texto ?? "").split(",").map((t) => mapaPaises().get(clave(t))).filter(Boolean));
   if (codigos.has("US")) codigos.delete("GE"); // "Atlanta, Georgia, United States"
   if (codigos.has("ES")) codigos.delete("GD"); // «Granada, España» no es la isla de Granada
   try {
@@ -481,16 +483,123 @@ export function paisesDe(texto) {
   } catch { return []; }
 }
 
+// ---------- Frases de la etiqueta ----------
+
+const UE = "Unión Europea", UE_Y_FUERA = "Unión Europea y fuera de ella", FUERA_UE = "Fuera de la Unión Europea";
+// En una frase, estas palabras casi nunca son el país: malta de cebada, vaca Jersey, la Granada de España.
+const NO_EN_FRASES = new Set(["MT", "JE", "GD"]);
+const DE_ESPANA = new Set(["espanol", "espanola", "espanoles", "espanolas", "andalucia", "aragon", "asturias", "baleares", "canarias", "cantabria", "castillalamancha", "castillayleon",
+  "cataluna", "catalunya", "extremadura", "galicia", "navarra", "paisvasco", "comunidadvalenciana"]);
+
+// Los países que van justo detrás de «Origen:», «Producto de»… Si lo siguiente no es un país, no se busca más lejos.
+function paisesSeguidos(texto) {
+  let t = texto.replace(/\bU\.\s?E\.?/g, "UE ").replace(/\bEE\.?\s?UU\.?/g, "Estados Unidos ").slice(0, 120);
+  const vistos = new Set(), relleno = /^(?:[\s,:/()[\]«»"'%*-]+|\d+|(?:y\/o|y|e|o|u|and|et|en|de|del|du|the|la|el|los|las)(?=[\s:/(]))/i;
+  for (let vueltas = 0; t && vueltas < 60; vueltas++) {
+    const r = t.match(relleno);
+    if (r) { t = t.slice(r[0].length); continue; }
+    const fuera = t.match(/^(?:fuera de|no originari[oa]s? de|no)\s+(?:la\s+)?(?:UE|uni[oó]n europea)\b/i) ?? t.match(/^extracomunitari[oa]s?\b/i);
+    if (fuera) { vistos.add("fuera"); t = t.slice(fuera[0].length); continue; }
+    const dentro = t.match(/^(?:UE|EU|uni[oó]n europea)(?![\p{L}])/iu);
+    if (dentro) { vistos.add("ue"); t = t.slice(dentro[0].length); continue; }
+    const palabras = t.match(/^[\p{L}'’-]+(?:\s+[\p{L}'’-]+){0,3}/u)?.[0].split(/\s+/) ?? [];
+    let n = palabras.length, codigo = "";
+    for (; n > 0; n--) {
+      const k = clave(palabras.slice(0, n).join(" "));
+      codigo = DE_ESPANA.has(k) ? "ES" : mapaPaises().get(k) ?? "";
+      if (codigo && !NO_EN_FRASES.has(codigo)) break;
+    }
+    if (!n) break;
+    vistos.add(codigo);
+    t = t.replace(new RegExp(`^(?:[\\p{L}'’-]+\\s*){${n}}`, "u"), "");
+  }
+  let nombres = null;
+  try { nombres = new Intl.DisplayNames(["es"], { type: "region" }); } catch { return []; }
+  const ue = vistos.delete("ue"), fuera = vistos.delete("fuera");
+  return [...[...vistos].map((c) => nombres.of(c)), ...(ue && fuera ? [UE_Y_FUERA] : ue ? [UE] : fuera ? [FUERA_UE] : [])];
+}
+
+// Lo que dice de dónde es la materia prima, y lo que solo dice dónde se ha hecho. No son lo mismo.
+const DICE_ORIGEN = /(?:pa[ií]s(?:es)?\s+de\s+(?:origen|orde[ñn]o|cr[ií]a|nacimiento|cultivo)|origen|origine?|product\s+of|produit\s+de|procedencia|procedentes?\s+de|originari[oa]s?\s+de|producto\s+de|produto\s+de|(?:cultivad|criad|recolectad|cosechad|orde[ñn]ad)[oa]s?\s+en)(?![\p{L}])/giu;
+const DICE_HECHO = /(?:pa[ií]s\s+de\s+transformaci[oó]n|made\s+in|(?:hech|elaborad|fabricad|producid|envasad|procesad|transformad|preparad|curad|ahumad)[oa]s?(?:\s+[ye]\s+[\p{L}]+)?\s+en)(?![\p{L}])/giu;
+// «Origen de la leche: España» → de qué ingrediente habla.
+const DICE_DE_QUE = /(?:origen|procedencia)\s+(de la|del|de los|de las)\s+([\p{L} ]{3,40}?)\s*[:(-]/giu;
+const VARIOS = /\b(?:diferentes|distintos|diversos|varios)\s+(?:or[ií]genes|pa[ií]ses)/i;
+
+export function leerFrases(texto) {
+  const t = String(texto ?? "").replace(/_/g, "").replace(/\s+/g, " ").trim(), origenes = [], hechos = new Set();
+  if (!t) return { origenes, hechos: [], varios: false };
+  const tras = (m) => t.slice(m.index + m[0].length);
+  for (const m of t.matchAll(DICE_DE_QUE)) {
+    const paises = paisesSeguidos(tras(m));
+    if (paises.length) origenes.push({ paises, de: `${{ "de la": "La", del: "El", "de los": "Los", "de las": "Las" }[m[1].toLowerCase()]} ${m[2].trim().toLowerCase()}`, plural: /s$/i.test(m[1]), donde: m.index });
+  }
+  const mieles = t.match(/originari[oa]s?\s+y\s+no\s+originari[oa]s?\s+de\s+la\s+(?:UE|U\.E|uni[oó]n europea)/i);
+  if (mieles) origenes.push({ paises: [UE_Y_FUERA], donde: mieles.index });
+  for (const m of t.matchAll(DICE_ORIGEN)) {
+    if (mieles && m.index >= mieles.index && m.index < mieles.index + mieles[0].length) continue;
+    const paises = paisesSeguidos(tras(m));
+    if (!paises.length || origenes.some((o) => o.donde === m.index)) continue;
+    // «carne de cerdo (origen: España)»: habla de un ingrediente, no de todo el producto.
+    const antes = t.slice(0, m.index), dentro = /[([]\s*$/.test(antes), verbo = /^(cultivad|criad|recolectad|cosechad|orde)/i.test(m[0]);
+    origenes.push({ paises, materia: dentro || (verbo && /[\p{L}]\s*$/u.test(antes)), donde: m.index });
+  }
+  for (const m of t.matchAll(DICE_HECHO)) paisesSeguidos(tras(m)).forEach((x) => hechos.add(x));
+  return { origenes, hechos: [...hechos], varios: VARIOS.test(t) };
+}
+const recortar = (t, n = 200) => (t.length > n ? `${t.slice(0, n).replace(/\s+\S*$/, "")}…` : t);
+// De una lista larga de ingredientes, solo la parte que habla del origen.
+const trozo = (t, donde) => recortar(t.slice(Math.max(t.lastIndexOf(".", donde), t.lastIndexOf(",", donde), t.lastIndexOf(";", donde)) + 1).trim().split(/(?<=[)\]\p{L}])\.\s/u)[0], 90);
+
+// Sellos y categorías de la base abierta que nombran un país: «en:made-in-spain», «en:olive-oils-from-spain».
+function paisesDeSellos(lista, patron) {
+  const hallados = listaTexto(lista).split(", ").map((x) => x.match(patron)?.[1]?.replace(/-/g, " ")).filter(Boolean);
+  return [...new Set(hallados.flatMap(paisesSeguidos))];
+}
+const SELLO_HECHO = /^(?:en:(?:made|produced|manufactured)-in|es:(?:hecho|fabricado|elaborado|producido)-en|fr:fabrique-en|pt:(?:fabricado|feito)-em)-(.+)$/;
+const SELLO_ORIGEN = /^(?:en:(?:product-of|origin)|es:(?:producto-de|origen)|fr:(?:origine|produit-de)|pt:produto-de)-(.+)$/;
+// Solo en aceite, miel y vino la categoría habla del origen. Un gouda es «de los Países Bajos» aunque se haga aquí.
+const CATEGORIA_ORIGEN = /^en:(?:[a-z-]*olive-oils|honeys|[a-z-]*wines)-from-(.+)$/;
+
 // De dónde viene el producto o sus ingredientes, según lo anotado. En países si se reconocen; si no, tal como está escrito.
+// Hay quien escribe ahí la tienda o la marca: eso no es un origen.
+const NO_ES_ORIGEN = new Set(["mercadona", "hacendado", "lidl", "dia", "carrefour", "aldi", "alcampo", "auchan", "eroski", "consum", "hipercor", "elcorteingles", "eljamon", "ahorramas", "spar", "supermercado", "desconocido", "unknown", "inconnu", "inconnue"]);
 function origenAnotado(p) {
-  const limpio = (t) => t.replace(/^[a-z]{2}:/i, "").replace(/-/g, " ").trim();
-  const escrito = listaTexto(p.origins).split(", ").map((t) => t.replace(/^[a-z]{2}:/i, "").trim()).filter((x) => x && !/^(q\d+|unknown|desconocido|inconnue?)$/i.test(x));
-  const etiquetas = listaTexto(p.origins_tags).split(", ").map(limpio).filter(Boolean), todo = [...escrito, ...etiquetas];
+  const limpio = (t) => t.replace(/^[a-z]{2}:/i, "").replace(/-/g, " ").trim(), marcas = separarMarcas(listaTexto(p.brands)).map(clave);
+  const vale = (x) => x && !/^q\d+$/i.test(x) && !NO_ES_ORIGEN.has(clave(x)) && !marcas.includes(clave(x));
+  const escrito = listaTexto(p.origins).split(", ").map((t) => t.replace(/^[a-z]{2}:/i, "").trim()).filter(vale);
+  const etiquetas = listaTexto(p.origins_tags).split(", ").map(limpio).filter(vale), todo = [...escrito, ...etiquetas];
   // «salmon from norway», «carne de España»: vale lo que va detrás.
   const sueltos = todo.flatMap((t) => [t, t.replace(/^.*\b(?:from|de|du|aus|dal|da|do)\s+/i, "")]);
   const paises = paisesDe(sueltos.join(","));
-  if (todo.some((t) => /union europea|european union|union europeenne|^ue$|^eu$/.test(normalizar(t)))) paises.push(todo.some((t) => /\b(non|no|fuera|hors)\b/.test(normalizar(t))) ? "Unión Europea y fuera de ella" : "Unión Europea");
-  return { paises, escrito: escrito.join(", ").slice(0, 80) };
+  if (todo.some((t) => /union europea|european union|union europeenne|^ue$|^eu$/.test(normalizar(t)))) paises.push(todo.some((t) => /\b(non|no|fuera|hors)\b/.test(normalizar(t))) ? UE_Y_FUERA : UE);
+
+  // Lo que pone la etiqueta con sus palabras: la frase del origen, los ingredientes y quién lo fabrica.
+  const frase = String(p.origin_es || p.origin || "").replace(/\s+/g, " ").trim(), leida = leerFrases(frase);
+  const lista = String(p.ingredients_text_es || p.ingredients_text || "").replace(/_/g, "").replace(/\s+/g, " ").trim(), enLista = leerFrases(lista);
+  const hechos = [...new Set([...leida.hechos, ...leerFrases(p.producer_es || p.producer).hechos, ...paisesDeSellos(p.labels_tags, SELLO_HECHO)])];
+  const base = { paises, escrito: escrito.join(", ").slice(0, 80), hechos, de: "", plural: false, materia: false, varios: false, pone: "", dudas: [] };
+  const juntos = (l) => [...new Set(l.flatMap((o) => o.paises))];
+  // La frase puede ser solo el país: «España».
+  const sueltosFrase = leida.origenes.length ? [] : [...new Set([...paisesDe(frase), ...(clave(frase) && !leida.hechos.length ? paisesSeguidos(frase) : [])])];
+  const deFrase = [...juntos(leida.origenes), ...sueltosFrase], pone = recortar(frase);
+  if (paises.length || base.escrito) {
+    // Dos sitios de la misma base que dicen cosas distintas: se enseñan los dos.
+    const chocan = paises.length && deFrase.length && !leida.varios && !deFrase.some((x) => paises.includes(x));
+    return { ...base, pone: clave(pone) !== clave(paises.join("")) ? pone : "", dudas: chocan ? deFrase : [] };
+  }
+  if (leida.varios || deFrase.length) {
+    const uno = leida.origenes.length === 1 ? leida.origenes[0] : null;
+    return { ...base, paises: deFrase, varios: leida.varios, pone, de: uno?.de ?? "", plural: uno?.plural ?? false, materia: Boolean(uno?.materia) || leida.origenes.length > 1 };
+  }
+  if (enLista.origenes.length) {
+    const uno = enLista.origenes.length === 1 || juntos(enLista.origenes).length === 1 ? enLista.origenes[0] : null;
+    return { ...base, paises: juntos(enLista.origenes), pone: trozo(lista, enLista.origenes[0].donde), de: uno?.de ?? "", plural: uno?.plural ?? false, materia: !uno?.de, enIngredientes: true };
+  }
+  const sellos = [...new Set([...paisesDeSellos(p.labels_tags, SELLO_ORIGEN), ...paisesDeSellos(p.categories_tags, CATEGORIA_ORIGEN)])];
+  if (sellos.length) return { ...base, paises: sellos };
+  // Una frase que no sabemos leer también vale: se enseña tal cual.
+  return { ...base, pone: hechos.length || frase.length < 200 ? pone : "" };
 }
 
 const listaTexto = (v) => (Array.isArray(v) ? v : String(v ?? "").split(",")).map((x) => String(x).trim()).filter(Boolean).join(", ");
@@ -549,6 +658,7 @@ export function leerRespuestaOFF(httpStatus, json) {
     fabricado: listaTexto(p.manufacturing_places).split(", ").filter((x) => x && !/^q\d+$/i.test(x)).join(", "),
     plantas: plantasRegistradas(p.emb_codes),
     procede: origenAnotado(p),
+    productor: recortar(String(p.producer_es || p.producer || "").replace(/\s+/g, " ").trim(), 220),
     categorias: listaTexto(p.categories_tags),
     foto: fotoFrontal(p),
     ingredientes: String(p.ingredients_text_es || p.ingredients_text || "").replace(/_/g, "").replace(/\s+/g, " ").trim(),

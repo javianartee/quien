@@ -10,7 +10,7 @@ const minus = (t) => t[0].toLowerCase() + t.slice(1);
 const juntar = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} y ${l.at(-1)}`);
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
-export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, ir, volver, fechaLarga, avisoSinRed, datos, envio }) {
+export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, ir, volver, fechaLarga, avisoSinRed, datos, envio, conRopa = true, conMejor = true, alEnviar = () => {} }) {
   // Todo se queda en este móvil: la lista, las preferencias y lo que se apunta de las etiquetas.
   const inicial = () => ({ lista: [], origen: "España", segundo: "", supers: null, propios: [] });
   let e = inicial();
@@ -71,7 +71,7 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
       return n ? `Origen conocido en ${plural(n, "súper", "súper")}` : "Sin datos todavía";
     };
     const acciones = () => (e.lista.length ? [
-      boton("Mejor súper", () => ir({ v: "mejor" }), { clase: "principal", ic: "tienda" }), boton("Comparar", () => ir({ v: "comparar" }), { clase: "secundario", ic: "lista" })]
+      conMejor && boton("Mejor súper", () => ir({ v: "mejor" }), { clase: "principal", ic: "tienda" }), boton(conMejor ? "Comparar" : "Comparar supermercados", () => ir({ v: "comparar" }), { clase: conMejor ? "secundario" : "principal", ic: "lista" })].filter(Boolean)
       : [boton("Ver un ejemplo", () => { e.lista = ["Gambas", "Jamón", "Manzanas", "Peras", "Aceitunas"].map(interpretar); guardar(); refrescar(); }, { clase: "secundario", ic: "lista" })]);
     const pie = barra();
     pintar("ficha compra", cabecera(),
@@ -111,7 +111,7 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
   };
 
   // Las dos opciones, siempre a un toque la una de la otra.
-  const pestanas = (cual) => h("nav", { class: "puertas claras", "aria-label": "Ver" }, [["mejor", "Mejor súper"], ["comparar", "Comparar"]].map(([v, t]) =>
+  const pestanas = (cual) => conMejor && h("nav", { class: "puertas claras", "aria-label": "Ver" }, [["mejor", "Mejor súper"], ["comparar", "Comparar"]].map(([v, t]) =>
     h("button", { type: "button", "aria-current": v === cual && "page", onclick: () => v !== cual && ir({ v }, { sustituir: true }) }, h("span", {}, t))));
   const vacia = () => pintar("ficha compra", cabecera(), h("main", {}, h("h1", {}, "Tu lista está vacía"), h("p", {}, "Añade algún producto para poder comparar.")),
     barra(boton("Hacer la lista", () => ir({ v: "compra" }), { clase: "principal", ic: "lista" })));
@@ -200,7 +200,7 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
   const apuntado = (codigo) => e.propios.find((x) => x.producto === `c-${codigo}`) ?? null;
   const olvidar = (codigo) => { e.propios = e.propios.filter((x) => x.producto !== `c-${codigo}`); guardar(); };
   // Una sola pantalla: dónde mirarlo, foto y lo que pone. Sirve para un código escaneado y para un artículo de la lista.
-  async function verApuntar({ p, n, b, t }) {
+  async function verApuntar({ p, n, b, t, en }) {
     const sigue = datos().vigila();
     await listo();
     if (!sigue()) return;
@@ -208,7 +208,7 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
     const a = codigo ? null : productoDe(p) ?? e.lista.find((x) => x.id === p) ?? (n && p?.startsWith("x-") ? { id: p, nombre: String(n).slice(0, 40) } : null);
     if (!codigo && !a) return ir({ v: "compra" }, { sustituir: true });
     const destino = envio(), nombre = codigo ? String(n ?? "").slice(0, 60) : nombreDe(a);
-    let tipo = GUIAS[t] ? t : a ? tipoDePista(a.pista, a.id) : "envasado", foto = null, pais = "", donde = mios()[0] ?? cadenas()[0];
+    let tipo = GUIAS[t] ? t : a ? tipoDePista(a.pista, a.id) : "envasado", foto = null, pais = "", donde = cadenas().find((x) => clave(x) === clave(en)) ?? mios()[0] ?? cadenas()[0];
     const error = h("p", { class: "error", role: "alert" }), avisa = (texto) => { error.textContent = texto; return null; };
     const texto = (id, max, otros = {}) => h("input", { id, type: "text", maxlength: String(max), autocomplete: "off", ...otros });
     const cual = texto("cual", 60, { placeholder: a ? "Bandeja de 500 g" : "Marca y producto" }), otro = texto("otro", 40), hueco = h("div", { class: "campo", hidden: true }, h("label", { for: "otro" }, "¿Qué pone?"), otro);
@@ -220,7 +220,7 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
         h("p", { class: "nota" }, g.nota, ...(g.fuente ? [" Fuente: ", enlace(...g.fuente), "."] : [])));
     };
     pintarGuia();
-    const cambiarTipo = selector("tipo", "Qué es", tipo, Object.entries(GUIAS).map(([k, g]) => [k, g.nombre]), (v) => { tipo = v; pintarGuia(); });
+    const cambiarTipo = selector("tipo", "Qué es", tipo, Object.entries(GUIAS).filter(([k]) => conRopa || k !== "ropa").map(([k, g]) => [k, g.nombre]), (v) => { tipo = v; pintarGuia(); });
 
     const vista = h("div", { class: "vista", hidden: true }), rotulo = h("span", {}, "Hacer la foto"), estado = h("p", { class: "nota", role: "status" });
     const elegida = async (ev) => {
@@ -258,13 +258,14 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
     const enviar = () => {
       if (!foto) return avisa("Haz primero la foto de la etiqueta.");
       if (navigator.onLine === false) return avisa("No tienes conexión. Prueba cuando la recuperes.");
+      if (a) alEnviar(donde, a.id);
       const guardado = apuntar(), que = [nombre, cual.value.trim()].filter(Boolean).join(", ") || "Producto sin nombre";
       enviarFoto({ destino, foto, asunto: `Etiqueta: ${que}${codigo ? ` (${codigo})` : ""}`, datos: { producto: que, codigo, supermercado: codigo ? "" : corto(donde), tipo: GUIAS[tipo].nombre, pone: origen() || "No lo ha escrito" },
-        vuelta: `${location.origin}${location.pathname}?v=gracias${guardado ? "&g=1" : ""}` });
+        vuelta: `${location.origin}${location.pathname}?v=gracias${guardado ? "&g=1" : ""}${en ? `&en=${encodeURIComponent(donde)}` : ""}` });
     };
     pintar("ficha compra ayuda", cabecera(),
       h("main", {}, h("h1", {}, destino ? "Ayúdanos con una foto" : "¿Qué origen pone?"),
-        h("p", { class: "resumen" }, h("strong", {}, nombre || "Producto"), codigo && h("span", {}, `Código: ${codigo}`)),
+        h("p", { class: "resumen" }, h("strong", {}, nombre || "Producto"), codigo ? h("span", {}, `Código: ${codigo}`) : en && h("span", {}, corto(donde))),
         h("form", { onsubmit: (ev) => { ev.preventDefault(); if (destino) enviar(); else guardarAqui(); } },
           h("section", { class: "paso" }, h("h2", {}, "Mira dónde lo pone"), cambiarTipo, guia),
           camara,
@@ -274,14 +275,15 @@ export function crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, 
             hueco, (a || !nombre) && [h("label", { for: "cual" }, a ? "¿Cuál es? (opcional)" : "¿Qué producto es?"), cual]),
           error,
           destino ? [boton("Enviar la foto", null, { clase: "principal", tipo: "submit" }), boton("Guardarlo solo en este móvil", guardarAqui, { clase: "linea" }),
-            h("p", { class: "nota" }, "Nos llega la foto y lo que has escrito, sin tu nombre ni tu ubicación. Podemos publicar la foto como prueba del origen. La envía FormSubmit, un servicio externo.")]
+            h("p", { class: "nota" }, "Nos llega la foto y lo que has escrito, sin tu nombre ni tu ubicación. Podemos publicar la foto como prueba del origen. La envía FormSubmit, un servicio externo."),
+            codigo && h("p", { class: "nota" }, "¿Tienes cuenta en Open Food Facts? ", enlace("Escríbelo tú en su ficha", `https://es.openfoodfacts.org/cgi/product.pl?type=edit&code=${codigo}`), " y saldrá aquí al momento.")]
             : [boton("Guardar", null, { clase: "principal", tipo: "submit" }), h("p", { class: "nota" }, "Se guarda solo en este móvil.")])));
   }
 
-  function verGracias({ g }) {
+  function verGracias({ g, en }) {
     pintar("ficha compra", cabecera(), h("main", {}, h("h1", {}, "Gracias por la foto"),
       h("p", {}, "La miraremos y, si se lee bien, añadiremos el origen para todo el mundo."), g && h("p", {}, "Mientras tanto, en este móvil ya sale lo que has puesto."),
-      boton("Escanear otro", () => ir({ v: "escanear" }), { clase: "principal", ic: "barras" }), boton("Ir a la lista de la compra", () => ir({ v: "compra" }), { clase: "linea", ic: "lista" })));
+      en ? boton("Seguir con los que faltan", () => ir({ v: "faltan", en }), { clase: "principal", ic: "foto" }) : boton("Escanear otro", () => ir({ v: "escanear" }), { clase: "principal", ic: "barras" }), boton("Ir a la lista de la compra", () => ir({ v: "compra" }), { clase: "linea", ic: "lista" })));
   }
 
   return { verLista, verMejor, verComparar, verApuntar, verGracias, apuntado, olvidar };

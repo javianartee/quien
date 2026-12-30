@@ -23,7 +23,7 @@ export const PRODUCTOS = [
   ["Gambas, gambones y langostinos", "pescado", "gamba, gambas, gambon, gambones, langostino, langostinos, marisco"], ["Garbanzos", "libre", "garbanzo"],
   ["Huevos", "huevos", "huevo"], ["Jamón cocido", "libre", "jamon york, jamon de york, jamon dulce"], ["Jamón serrano", "libre", "jamon, jamon curado"],
   ["Judías blancas", "libre", "alubias, habichuelas, fabes"], ["Judías verdes", "fresco", "judia verde, habichuelas verdes"], ["Judías verdes en conserva", "libre", "judias verdes de bote"],
-  ["Kiwis", "fresco", "kiwi"], ["Leche", "libre", ""], ["Lechuga", "fresco", "cogollos, ensalada"], ["Lentejas", "libre", "lenteja"], ["Limones", "fresco", "limon"],
+  ["Kiwis", "fresco", "kiwi"], ["Leche", "obligado", ""], ["Lechuga", "fresco", "cogollos, ensalada"], ["Lentejas", "libre", "lenteja"], ["Limones", "fresco", "limon"],
   ["Lomo de cerdo", "carne", "lomo, cerdo, cinta de lomo, chuletas de cerdo"], ["Lubina", "pescado", ""], ["Macarrones", "libre", "pasta, espaguetis, fideos"],
   ["Mandarinas", "fresco", "mandarina, clementinas"], ["Mango", "fresco", "mangos"], ["Manzanas", "fresco", "manzana"], ["Mejillones", "pescado", "mejillon"], ["Melocotones", "fresco", "melocoton, nectarinas"],
   ["Melón", "fresco", "melones"], ["Merluza", "pescado", "pescadilla"], ["Miel", "obligado", ""], ["Naranjas", "fresco", "naranja"], ["Nueces", "obligado", "nuez"],
@@ -92,36 +92,51 @@ export function leerOrigenes(texto) {
     // Sin fuente y fecha no se enseña nada; sin «Confirmado», no se enseña el origen.
     if (!clave(f.producto) || !clave(f.supermercado) || !fuente || !fecha || !estado || estado === "no_encontrado") return null;
     if (estado === "confirmado" && !f.origen) return null;
-    return { ...f, codigo: f.codigo ? leerCodigo(f.codigo).codigo ?? "" : "", producto: clave(f.producto), origen: estado === "confirmado" ? f.origen : "", clase: normalizar(f.clase), fuente, fecha };
+    return { ...f, codigo: f.codigo ? leerCodigo(f.codigo).codigo ?? "" : "", producto: clave(f.producto), origen: estado === "confirmado" ? f.origen : "", clase: normalizar(f.clase), alcance: normalizar(f.alcance), fuente, fecha };
   }).filter(Boolean);
   return { filas, error: "" };
 }
+
+// Qué producto de los nuestros es uno escaneado, por sus categorías en la base abierta. Solo si está sin transformar.
+const TRANSFORMADO = /(?:juices|nectars|jams|meals|sausages|hams|prepar|breaded|nugget|cooked|canned|dessert|snack|sauce|spread|plant-based-milk|milk-substitute|milk-powder|condensed|flavou?red|dehydrated|dried|soup|sandwich|salad|broth|burger|biscuit|cake|egg-white|omelette|mayonnaise|pastr)/;
+const CATEGORIAS = [["Leche", /^en:(?:milks|cow-milks)$/], ["Aceite de oliva", /^en:olive-oils$/], ["Huevos", /^en:(?:chicken-eggs|eggs|fresh-eggs)$/],
+  ["Pollo", /^en:(?:chicken-breasts|raw-chicken[a-z-]*|chickens|chicken-thighs|chicken-legs)$/], ["Ternera", /^en:(?:beef|beef-meat|veal-meat|ground-beef)$/], ["Lomo de cerdo", /^en:(?:pork|pork-meat|pork-loins?)$/],
+  ["Naranjas", /^en:oranges$/], ["Mandarinas", /^en:(?:mandarin-oranges|tangerines|clementines)$/], ["Limones", /^en:lemons$/]].map(([nombre, patron]) => ({ id: clave(nombre), patron }));
+export function tipoProducto(categorias = "") {
+  const c = String(categorias).split(", ").filter(Boolean);
+  // El aceite cuelga de categorías como «plant-based-foods»; solo importa que ninguna hable de algo ya elaborado.
+  return c.some((x) => TRANSFORMADO.test(x)) ? "" : CATEGORIAS.find(({ patron }) => c.some((x) => patron.test(x)))?.id ?? "";
+}
+
 export const DIAS_VIGENTE = 90;
 export const esAntiguo = (fecha) => (Date.parse(hoyISO()) - Date.parse(fecha)) / 864e5 > DIAS_VIGENTE;
 
 // ---------- De dónde viene un producto escaneado ----------
 
 const enumerar = (l) => (l.length < 2 ? l.join("") : l.length > 3 ? "Varios países" : `${l.slice(0, -1).join(", ")} y ${l.at(-1)}`);
-// Se queda con lo más fiable: lo que tú apuntaste, la ficha del súper, lo anotado en la base abierta y, al final, dónde se elabora.
+// Se queda con lo más fiable: lo que tú apuntaste, la ficha del súper, lo anotado en la base abierta, lo que la cadena dice de todo ese producto y, al final, dónde se elabora.
 // «sabido»: se conoce el origen. «parcial»: solo dónde se elabora o envasa, que no es lo mismo. «nada»: no se sabe.
-export function procedencia({ origen = null, tabla = null, propio = null, marca = null, comida = true }) {
-  const viene = "El producto viene de";
+export function procedencia({ origen = null, tabla = null, propio = null, marca = null, general = null, comida = true }) {
+  const viene = "El producto viene de", anotado = origen?.procede ?? {}, { paises = [], escrito = "", pone = "", dudas = [] } = anotado;
   if (propio) return { tipo: "sabido", titulo: comida ? viene : "Se fabrica en", valor: propio.origen, estado: "propio", fecha: propio.fecha };
   if (tabla?.origen) {
-    const base = { valor: tabla.origen.replace(/\s*\/\s*/g, " o "), estado: "confirmado", fuente: tabla.fuente, fecha: tabla.fecha, detalle: tabla.detalle };
+    const dichos = tabla.origen.split("/").map((x) => clave(x));
+    const base = { valor: tabla.origen.replace(/\s*\/\s*/g, " o "), estado: "confirmado", fuente: tabla.fuente, fecha: tabla.fecha, detalle: tabla.detalle,
+      choque: !tabla.clase && comida && paises.length && !paises.some((x) => dichos.includes(clave(x))) ? enumerar(paises) : "" };
     return tabla.clase === "zona" ? { ...base, tipo: "sabido", titulo: "Se ha pescado en" } : tabla.clase ? { ...base, tipo: "parcial", titulo: "Elaborado en" } : { ...base, tipo: "sabido", titulo: viene };
   }
   const paisesFab = origen?.fabricado ? paisesDe(origen.fabricado) : [], plantas = [...new Set((origen?.plantas ?? []).map((p) => p.pais))];
-  const hecho = paisesFab.length ? enumerar(paisesFab) : origen?.fabricado || enumerar(plantas);
-  const { paises = [], escrito = "" } = origen?.procede ?? {};
-  if (comida && (paises.length || escrito)) {
-    const valor = enumerar(paises) || escrito;
-    return { tipo: "sabido", titulo: viene, valor, estado: "sin_verificar", hecho: hecho && clave(hecho) !== clave(valor) ? hecho : "",
-      detalle: paises.length > 3 ? `${paises.join(", ")}.` : paises.length && escrito && clave(escrito) !== clave(valor) && !paisesDe(escrito).length ? `Anotado como: ${escrito}.` : "" };
+  const hecho = paisesFab.length ? enumerar(paisesFab) : origen?.fabricado || enumerar(plantas) || enumerar(anotado.hechos ?? []);
+  if (comida && (paises.length || escrito || anotado.varios)) {
+    const todos = [...paises, ...dudas], valor = anotado.varios ? "Varios sitios" : dudas.length ? todos.join(" o ") : enumerar(paises) || escrito;
+    return { tipo: "sabido", titulo: anotado.varios ? "Sus ingredientes vienen de" : anotado.de ? `${anotado.de} ${anotado.plural ? "vienen" : "viene"} de` : anotado.materia ? (anotado.enIngredientes ? "Un ingrediente viene de" : "La materia prima viene de") : viene,
+      valor, estado: "sin_verificar", hecho: hecho && clave(hecho) !== clave(valor) ? hecho : "", pone,
+      detalle: dudas.length ? "Hay dos anotaciones distintas." : paises.length > 3 ? `${paises.join(", ")}.` : paises.length && escrito && clave(escrito) !== clave(valor) && !paisesDe(escrito).length ? `Anotado como: ${escrito}.` : "" };
   }
-  if (hecho) return { tipo: comida ? "parcial" : "sabido", titulo: comida ? "Elaborado o envasado en" : "Se fabrica en", valor: hecho, estado: "sin_verificar" };
+  if (general?.origen) return { tipo: "sabido", titulo: "Suele venir de", valor: general.origen.replace(/\s*\/\s*/g, " o "), estado: "confirmado", fuente: general.fuente, fecha: general.fecha, detalle: general.detalle, hecho: hecho && clave(hecho) !== clave(general.origen) ? hecho : "", esGeneral: true };
+  if (hecho) return { tipo: comida ? "parcial" : "sabido", titulo: comida ? "Elaborado o envasado en" : "Se fabrica en", valor: hecho, estado: "sin_verificar", pone: comida ? pone : "" };
   if (marca?.valor) return { tipo: "parcial", titulo: "La marca se fabrica en", valor: marca.valor, estado: "confirmado", fuente: marca.fuente, fecha: marca.fecha, detalle: "Puede variar según el producto." };
-  return { tipo: "nada", titulo: comida ? "¿De dónde viene?" : "¿Dónde se fabrica?", valor: "", estado: "no_encontrado" };
+  return { tipo: "nada", titulo: comida ? "¿De dónde viene?" : "¿Dónde se fabrica?", valor: "", estado: "no_encontrado", pone: comida ? pone : "" };
 }
 
 // Lo que se sabe de un producto en un supermercado.

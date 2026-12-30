@@ -45,7 +45,10 @@ button, label.boton { cursor: pointer; touch-action: manipulation; }
 body:has(.inicio), body:has(.escaner) { background: var(--berenjena); }
 .inicio { color: var(--blanco); overflow: hidden; }
 .inicio .barras { display: flex; gap: 6px; flex: 1 1 0; min-height: 44px; max-height: 32vh; margin-right: -12px; }
-.barras i { background: var(--lila); height: 100%; }
+/* El código de barras echa raíces: cada barra baja hasta donde llega y acaba en punta. */
+.barras i { background: var(--lila); clip-path: polygon(0 0, 100% 0, 100% 42%, 92% 58%, 72% 74%, 58% 88%, 50% 100%, 42% 88%, 28% 74%, 8% 58%, 0 42%); }
+.l1 { height: 58%; } .l2 { height: 70%; } .l3 { height: 82%; } .l4 { height: 92%; } .l5 { height: 100%; }
+.barras i:nth-child(6), .barras i:nth-child(23) { background: var(--yema); height: 100%; }
 .b1 { flex: 1; } .b2 { flex: 2; } .b3 { flex: 3; } .b4 { flex: 4; }
 .inicio main { flex: 0 0 auto; padding: 20px var(--margen) 18px; display: grid; gap: 14px; align-content: center; }
 .inicio h1 { font-size: clamp(46px, 14vw, 64px); line-height: .98; }
@@ -56,6 +59,8 @@ body:has(.inicio), body:has(.escaner) { background: var(--berenjena); }
 .boton.bajo { min-height: 52px; font-size: 20px; }
 .pareja.baja .boton { flex-direction: row; gap: 8px; min-height: 52px; font-size: 18px; }
 .pareja.baja .icono { width: 24px; height: 24px; }
+.enlaces { display: flex; justify-content: center; flex-wrap: wrap; column-gap: 26px; }
+.enlaces button { padding: 0; }
 @media (max-width: 350px) { .pareja.baja .icono { display: none; } }
 button.texto { border: 0; background: none; min-height: 48px; text-decoration: underline; text-underline-offset: 4px; font-size: 18px; }
 .inicio :focus-visible, .escaner :focus-visible { outline-color: var(--yema); }
@@ -163,6 +168,7 @@ input[aria-invalid] { border-color: var(--fallo); }
 .procede .valor:is(.largo, .vacio) { font-size: 36px; }
 .procede .ademas { font-weight: 700; font-size: 21px; line-height: 1.25; }
 .procede .nota { color: var(--berenjena); }
+.choque { padding: 10px 14px; border: 2px solid var(--berenjena); border-radius: 10px; background: var(--blanco); font-size: 18px; line-height: 1.35; }
 .procede .boton { margin-top: 10px; background: var(--blanco); }
 .cabeza h3 .nota { font-weight: 500; }
 
@@ -305,3 +311,22 @@ section > .datos { margin-top: 10px; }
   .puertas button { min-height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+.datos strong.largo { font-size: 21px; line-height: 1.25; }
+
+/* Ayudar con fotos */
+.puertas.tres { grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); position: sticky; top: 0; z-index: 1; background: var(--blanco); }
+.puertas.tres button { font-size: 20px; }
+.avance { display: grid; gap: 8px; }
+.avance strong { font-size: 30px; font-weight: 800; }
+progress { appearance: none; width: 100%; height: 14px; border: 2px solid var(--berenjena); border-radius: 7px; background: var(--blanco); overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--blanco); }
+progress::-webkit-progress-value { background: var(--yema); }
+progress::-moz-progress-bar { background: var(--yema); }
+.lista.fotos button { min-height: 56px; align-items: center; }
+.lista.fotos .icono { grid-column: 2; grid-row: 1 / span 2; }
+.escaneos { display: grid; gap: 12px; }
+.escaneos dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 2px solid var(--lila); }
+.escaneos dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.escaneos .total { border: 0; font-weight: 700; }
+@media (max-width: 350px) { .puertas.tres button { font-size: 18px; padding: 0 4px; } }
+.procede button.texto { justify-self: start; padding: 0; text-align: left; }

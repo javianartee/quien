@@ -1,9 +1,10 @@
-# ¿Quién hay detrás?
+# Root
 
-Web para móvil con dos partes:
+Web para móvil: escaneas un producto y ves de dónde viene y qué empresa está detrás. También compara el origen de un mismo producto en varios supermercados.
 
-- **Súper**: escaneas comida, bebida, cosmética o higiene, o buscas una marca, y ves qué empresa está detrás.
-- **Ropa**: copias la etiqueta de una prenda, o pegas el texto de un anuncio, y ves de qué está hecha, qué esperar y cómo cuidarla.
+## Partes escondidas
+
+La parte de ropa y «Mejor súper» siguen hechas, pero no se ven. Para volver a sacarlas, abre `config.js` y cambia `ropa: false` o `mejorSuper: false` por `true`.
 
 ## Publicarla en GitHub Pages (gratis)
 
@@ -77,6 +78,14 @@ El estado, la fuente y la fecha valen para toda la fila. Si algún dato tiene ot
 
 La web solo muestra un dato si está Confirmado y tiene fuente y fecha. Si falta algo, dice «No lo hemos encontrado».
 
+## Completar los productos que faltan
+
+«Ayudar con fotos», en la portada, enseña 34 productos de compra habitual en cada supermercado de `completar`, en `config.js`, y cuáles faltan. Al añadir uno a `origenes.csv`, pasa solo a «Ya lo sabemos».
+
+Abajo está lo que has escaneado en ese móvil y cuántos productos salieron con origen. «Copiar la lista» copia los códigos, para poder buscar los que faltan.
+
+También se puede añadir un origen sin subir nada: quien tenga una cuenta gratuita en Open Food Facts lo escribe en la ficha del producto y aquí sale solo.
+
 ## Recibir fotos de etiquetas
 
 Cuando no sabemos de dónde viene un producto, la web enseña dónde mirarlo en la etiqueta y deja enviar una foto.
@@ -111,6 +120,7 @@ Están en `origenes.csv`, que se abre con Excel. Lleva una línea por artículo 
 - **clase** va vacía si es el país de origen. Pon `zona` si es una zona de pesca, o `elaborado` si solo se sabe dónde se ha elaborado. Esas dos no cuentan como origen en el porcentaje.
 - **estado** es `Confirmado`, o `La empresa no lo publica` si la ficha no dice el origen.
 - **codigo** es opcional: el código de barras, si la ficha lo publica. Al escanear ese producto saldrá este origen como Confirmado.
+- **alcance** es opcional. Pon `marca` si la fuente habla de todo ese producto en la marca del supermercado, por ejemplo «toda la leche de Dia es de España». Al escanear uno de esa marca del que no se sabe más, saldrá «Suele venir de».
 - **fecha** es el día en que se miró. A los tres meses, la aplicación avisa de que puede haber cambiado.
 
 ## Antes de abrirla al público
