@@ -11,6 +11,7 @@ import { abrirCamara, leerFoto, precargarLector } from "./camara.js";
 import { crearRopa } from "./ropa.js";
 import { crearCompra } from "./compra.js";
 import { leerOrigenes, procedencia } from "./origenes.js";
+import { GUIAS, destinoFotos, nombreFuente, tipoDe } from "./etiqueta.js";
 import { paginaWikidata, preguntarGrupo } from "./abierta.js";
 
 const app = document.getElementById("app");
@@ -127,7 +128,7 @@ function mostrar() {
   if (actual.w) return verAbierta(actual.w, actual.q);
   ({ escanear: verEscaner, buscar: verBuscador, codigo: verTeclado, info: verInfo, supermercados: verSupermercados, moda: verModa, mensaje: verMensaje,
     etiqueta: ropa.verEtiqueta, pegar: ropa.verPegar, prenda: () => ropa.verPrenda(actual), fibras: ropa.verFibras, fibra: () => ropa.verFibra(actual),
-    compra: compra.verLista, mejor: compra.verMejor, comparar: () => compra.verComparar(actual), apuntar: () => compra.verApuntar(actual) }[actual.v] ?? verInicio)();
+    compra: compra.verLista, mejor: compra.verMejor, comparar: () => compra.verComparar(actual), apuntar: () => compra.verApuntar(actual), gracias: () => compra.verGracias(actual) }[actual.v] ?? verInicio)();
 }
 
 // ---------- Inicio ----------
@@ -369,7 +370,7 @@ async function consultarProducto(codigo) {
     return { tipo: navigator.onLine ? "fallo" : "sin-red" };
   }
 }
-const CAMPOS = "code,product_name,product_name_es,brands,origins,origins_tags,manufacturing_places,emb_codes,selected_images,image_front_small_url,ingredients_text,ingredients_text_es,last_modified_t";
+const CAMPOS = "code,product_name,product_name_es,brands,origins,origins_tags,categories_tags,manufacturing_places,emb_codes,selected_images,image_front_small_url,ingredients_text,ingredients_text_es,last_modified_t";
 async function pedir(base, codigo) {
   const corte = new AbortController();
   const reloj = setTimeout(() => corte.abort(), 10000);
@@ -411,7 +412,7 @@ async function verProducto(texto) {
     return pantalla("No encontramos este código",
       [`El código ${codigo} no está en Open Food Facts ni en sus bases de cosmética e higiene, que son las que usamos.`, "Mira la marca en el envase y búscala por nombre."],
       boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "linea" }),
-      !r.ejemplo && boton("Apuntar su origen", () => ir({ v: "apuntar", b: codigo }), { clase: "linea", ic: "etiqueta" }),
+      !r.ejemplo && boton(destinoFotos(config) ? "Enviar una foto del origen" : "Apuntar su origen", () => ir({ v: "apuntar", b: codigo }), { clase: "linea", ic: destinoFotos(config) ? "foto" : "etiqueta" }),
       r.ejemplo && h("p", { class: "nota" }, "Código de EJEMPLO: simula un producto que no existe."));
   }
   if (r.tipo === "sin-red") {
@@ -467,7 +468,7 @@ async function verMarca(k) {
 }
 
 const notaFuente = (d) => h("span", { class: "nota" },
-  d.fuente && ["Fuente: ", enlace(new URL(d.fuente).hostname.replace(/^www\./, ""), d.fuente), ". "],
+  d.fuente && ["Fuente: ", enlace(nombreFuente(d.fuente), d.fuente), ". "],
   d.fecha ? `Comprobado el ${fechaLarga(d.fecha)}.` : "Sin fecha de comprobación.");
 
 // Dónde se fabrica: primero lo que se sabe de este producto; si no, lo que dice la tabla.
@@ -613,17 +614,18 @@ function hojaOrigen(origen, marca = null, deRopa = false) {
   if (!origen && !marca?.valor) return null;
   const comida = !deRopa && (!origen?.base || origen.base === "food" || origen.base === "petfood");
   const d = procedencia({ origen, marca, comida, tabla: origen && origenes.find((f) => f.codigo && f.codigo === origen.codigo && f.origen), propio: origen && compra.apuntado(origen.codigo) });
-  const apuntar = origen && !origen.ejemplo && boton("Apuntar lo que pone la etiqueta", () => ir({ v: "apuntar", b: origen.codigo, ...(origen.producto && { n: origen.producto.slice(0, 60) }) }), { clase: "linea", ic: "etiqueta" });
+  const tipo = tipoDe({ base: origen?.base, categorias: origen?.categorias, deRopa }), fotos = destinoFotos(config);
+  const apuntar = origen && !origen.ejemplo && boton(fotos ? "Ayudar con una foto" : "Apuntar lo que pone la etiqueta", () => ir({ v: "apuntar", b: origen.codigo, t: tipo, ...(origen.producto && { n: origen.producto.slice(0, 60) }) }), { clase: "linea", ic: fotos ? "foto" : "etiqueta" });
   const nota = d.estado === "propio" ? ["Lo apuntaste tú de la etiqueta. ", h("button", { type: "button", class: "enlinea", onclick: () => { compra.olvidar(origen.codigo); mostrar(); } }, "Borrar")]
-    : d.estado === "confirmado" ? [`${d.detalle ? `${d.detalle} ` : ""}Fuente: `, enlace(new URL(d.fuente).hostname.replace(/^www\./, ""), d.fuente), `, ${fechaLarga(d.fecha)}.`]
+    : d.estado === "confirmado" ? [`${d.detalle ? `${d.detalle} ` : ""}Fuente: `, enlace(nombreFuente(d.fuente), d.fuente), `, ${fechaLarga(d.fecha)}.`]
       : d.estado === "sin_verificar" ? [d.detalle ? `${d.detalle} ` : "", "Lo han anotado usuarios de ", paginaDe(origen), ". Compruébalo en la etiqueta."]
-        : [comida ? "Búscalo en la etiqueta. En la carne, el pescado, la fruta y la verdura frescos es obligatorio decirlo." : "Mira en el envase «Fabricado en» o «Made in»."];
+        : [GUIAS[tipo].corto, fotos ? " Si nos mandas una foto, lo añadimos para todos." : ""];
   return h("section", { class: `procede ${d.tipo}` },
     h("h2", {}, d.titulo), h("p", { class: `valor ${d.valor ? talla(d.valor) : "vacio"}` }, d.valor || "No lo sabemos"),
     d.hecho && h("p", { class: "ademas" }, `Elaborado o envasado en ${d.hecho}`),
     d.tipo === "parcial" && comida && h("p", { class: "ademas" }, "No sabemos de dónde viene la materia prima."),
     h("p", { class: "nota" }, ["confirmado", "sin_verificar"].includes(d.estado) && h("strong", {}, d.estado === "confirmado" ? "Confirmado. " : "Sin verificar. "), nota),
-    comida && ["nada", "parcial"].includes(d.tipo) && apuntar);
+    ["nada", "parcial"].includes(d.tipo) && apuntar);
 }
 
 // «empresa» es lo que ya teníamos comprobado de ese grupo, si está en la tabla.
@@ -933,6 +935,9 @@ function verInfo() {
       h("h2", {}, "De dónde viene el producto"),
       h("p", {}, "El país de la empresa no dice de dónde es lo que vende. Por eso enseñamos los dos datos por separado y con el mismo tamaño. Puedes elegir cuál ver primero."),
       h("p", {}, "El origen sale, por este orden, de lo que tú apuntes de la etiqueta, de la ficha del supermercado o de lo que han anotado los usuarios de Open Food Facts. Si solo sabemos dónde se ha elaborado o envasado, lo decimos así: la materia prima puede venir de otro sitio."),
+      h("h2", {}, "Tus fotos de etiquetas"),
+      h("p", {}, "Si falta el origen de un producto, puedes enviarnos una foto de la etiqueta. La miramos a mano antes de añadir nada y podemos publicarla como prueba del origen. Antes de salir de tu móvil, la foto se queda sin ubicación, hora ni modelo de móvil."),
+      h("p", {}, "La hace llegar a nuestro correo ", enlace("FormSubmit", "https://formsubmit.co"), ", un servicio externo que dice no guardar las fotos y conservar el resto del mensaje 30 días."),
       h("h2", {}, "Dónde se fabrica"),
       h("p", {}, "Primero mostramos lo que Open Food Facts sabe de ese producto: el lugar de fabricación o el código sanitario, que es el óvalo que llevan la carne, los lácteos o el pescado. Empieza por el país que registró la planta, como ES en España. Si no hay nada, usamos el dato general de la marca."),
       h("p", {}, "La empresa puede tener la sede en un país y fabricar en otro. Por eso son dos datos separados."),
@@ -959,7 +964,7 @@ function verInfo() {
 
 const ropa = crearRopa({ h, icono, boton, enlace, pintar, cabecera, barra, ir, respuesta, linea, fechaLarga });
 
-const compra = crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, ir, volver, fechaLarga, avisoSinRed,
+const compra = crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, ir, volver, fechaLarga, avisoSinRed, envio: () => destinoFotos(config),
   datos: () => ({ supers, origenes, cargados: tablaLista, vigila: () => { const mio = turno; return () => mio === turno; } }) });
 
 const cargarTabla = () => Promise.all([cargarMarcas(), cargarSupers(), cargarOrigenes()]);

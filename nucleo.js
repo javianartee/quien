@@ -549,6 +549,7 @@ export function leerRespuestaOFF(httpStatus, json) {
     fabricado: listaTexto(p.manufacturing_places).split(", ").filter((x) => x && !/^q\d+$/i.test(x)).join(", "),
     plantas: plantasRegistradas(p.emb_codes),
     procede: origenAnotado(p),
+    categorias: listaTexto(p.categories_tags),
     foto: fotoFrontal(p),
     ingredientes: String(p.ingredients_text_es || p.ingredients_text || "").replace(/_/g, "").replace(/\s+/g, " ").trim(),
     fotoIngredientes: fotoDeLaBase(elegirIdioma(p.selected_images?.ingredients?.display)),

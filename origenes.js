@@ -106,7 +106,7 @@ const enumerar = (l) => (l.length < 2 ? l.join("") : l.length > 3 ? "Varios paí
 // «sabido»: se conoce el origen. «parcial»: solo dónde se elabora o envasa, que no es lo mismo. «nada»: no se sabe.
 export function procedencia({ origen = null, tabla = null, propio = null, marca = null, comida = true }) {
   const viene = "El producto viene de";
-  if (propio) return { tipo: "sabido", titulo: viene, valor: propio.origen, estado: "propio", fecha: propio.fecha };
+  if (propio) return { tipo: "sabido", titulo: comida ? viene : "Se fabrica en", valor: propio.origen, estado: "propio", fecha: propio.fecha };
   if (tabla?.origen) {
     const base = { valor: tabla.origen.replace(/\s*\/\s*/g, " o "), estado: "confirmado", fuente: tabla.fuente, fecha: tabla.fecha, detalle: tabla.detalle };
     return tabla.clase === "zona" ? { ...base, tipo: "sabido", titulo: "Se ha pescado en" } : tabla.clase ? { ...base, tipo: "parcial", titulo: "Elaborado en" } : { ...base, tipo: "sabido", titulo: viene };

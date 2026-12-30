@@ -77,6 +77,16 @@ El estado, la fuente y la fecha valen para toda la fila. Si algún dato tiene ot
 
 La web solo muestra un dato si está Confirmado y tiene fuente y fecha. Si falta algo, dice «No lo hemos encontrado».
 
+## Recibir fotos de etiquetas
+
+Cuando no sabemos de dónde viene un producto, la web enseña dónde mirarlo en la etiqueta y deja enviar una foto.
+
+1. Escribe en `config.js` el correo donde quieres recibirlas. Se ve en el código de la web: usa uno creado solo para esto. Sin correo, la web no pide fotos.
+2. Sube los archivos y envía tú la primera foto desde la web. FormSubmit te mandará un correo para activar el servicio: ábrelo y confirma. Hasta entonces no llega ninguna foto.
+3. Ese correo trae también una clave larga. Si la pones en `claveFotos`, tu correo deja de verse en el formulario de las fotos.
+
+Cada correo trae la foto, el producto, su código y lo que ha escrito la persona. Mira siempre la foto antes de añadir el dato a `origenes.csv`: pon `Confirmado` solo si se lee. La fuente es la propia foto: súbela junto a los demás archivos con el nombre `etiqueta-CÓDIGO.jpg` y pon su dirección, por ejemplo `https://javianartee.github.io/quien/etiqueta-8400000000000.jpg`.
+
 ## Cambiar los supermercados
 
 Están en `supermercados.csv`, que se abre con Excel. Lleva una línea por dato, con estas columnas: `supermercado`, `dato`, `valor`, `detalle`, `estado`, `fuente` y `fecha`.
