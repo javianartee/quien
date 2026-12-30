@@ -45,7 +45,7 @@ export function distancia(a, b) {
 // Otras formas de escribir una marca, ya sin espacios ni tildes.
 const OTRA_FORMA = { headandshoulders: "headyshoulders", headshoulders: "headyshoulders", hys: "headyshoulders", hs: "headyshoulders", johnsonsbaby: "johnsons",
   maybellinenewyork: "maybelline", handm: "hym", hm: "hym", canda: "cya", ca: "cya", pullandbear: "pullybear", jackandjones: "jackyjones", andotherstories: "yotherstories", otherstories: "yotherstories", tnf: "thenorthface", garnierfructis: "garnier", fructis: "garnier", elseve: "elvive", lorealelvive: "elvive", lorealpariselvive: "elvive", dovemencare: "dove", dovemenycare: "dove", niveamen: "nivea", niveasun: "nivea", sanexmen: "sanex" };
-const claveMarca = (texto) => { const k = clave(texto); return Object.hasOwn(OTRA_FORMA, k) ? OTRA_FORMA[k] : k; };
+export const claveMarca = (texto) => { const k = clave(texto); return Object.hasOwn(OTRA_FORMA, k) ? OTRA_FORMA[k] : k; };
 
 export function buscarMarcas(consulta, filas, limite = 12) {
   const q = claveMarca(consulta);
@@ -177,7 +177,7 @@ export function decodificar(bytes) {
   catch { return new TextDecoder("windows-1252").decode(bytes); }
 }
 
-function celdas(texto) {
+export function celdas(texto) {
   const primera = texto.split(/\r?\n/, 1)[0].replace(/"[^"]*"/g, "");
   const sep = [";", ",", "\t"].sort((a, b) => primera.split(b).length - primera.split(a).length)[0];
   const filas = [];
@@ -405,8 +405,19 @@ const raiz = (texto, sinGrupo) => {
 };
 
 // De una fila, solo lo que vale para toda la empresa y no para una marca concreta.
-const soloEmpresa = (fila, marca) => ({ ...Object.fromEntries(COLUMNAS.map((c) => [c, ""])),
-  ...Object.fromEntries(Object.entries(fila).filter(([c]) => !/^(fabricante|fabricado|seccion|compradores)/.test(c))), marca });
+const soloEmpresa = (fila, marca) => {
+  // «Consejera delegada de Loewe» dirige esa marca, no todo el grupo.
+  const deLaMarca = fila.marca && ` ${normalizar(fila.directivo_cargo ?? "")} `.includes(` de ${normalizar(fila.marca)} `);
+  const fuera = deLaMarca ? /^(fabricante|fabricado|seccion|compradores|propietario|directivo)/ : /^(fabricante|fabricado|seccion|compradores|propietario)/;
+  return { ...Object.fromEntries(COLUMNAS.map((c) => [c, ""])), ...Object.fromEntries(Object.entries(fila).filter(([c]) => !fuera.test(c))), marca };
+};
+
+// Los datos ya comprobados de una empresa, buscada por su nombre completo: Nestlé, Unilever…
+export function empresaDeLaTabla(nombre, filas) {
+  const corta = raiz(nombre, true);
+  const fila = corta.length > 2 && filas.find((f) => dato(f, "grupo").valor && !esEjemplo(f.marca) && raiz(f.grupo, true) === corta);
+  return fila ? soloEmpresa(fila, "") : null;
+}
 
 function filaDeSupermercado(s) {
   const { grupo, sede, directivo_grupo: jefe, directivo } = s.datos, d = jefe?.valor ? jefe : directivo;
@@ -424,7 +435,7 @@ function filaDeSupermercado(s) {
 // si no las hay, el nombre completo de la empresa o del supermercado. Nunca los parecidos.
 // Marcas de cosmética con una tocaya en alimentación que es de otra empresa: el chocolate Dove no es del jabón Dove.
 // Lo mismo con nombres de ropa que también son palabras corrientes, como Mango u Only.
-const TOCAYAS = new Set(["dove", "mango", "only", "cos", "weekday", "puma", "vans", "fifty", "zara", "springfield", "mayoral", "sprinter", "hackett"]);
+const TOCAYAS = new Set(["dove", "mango", "only", "cos", "weekday", "puma", "vans", "fifty", "zara", "springfield", "mayoral", "sprinter", "hackett", "brownie", "highspirits", "elganso", "camper"]);
 export function cruzarMarcas(marcas, filas, supers = [], base = "") {
   return marcas.map((nombre) => {
     const k = claveMarca(nombre), corta = raiz(nombre), conSiglas = corta !== k;

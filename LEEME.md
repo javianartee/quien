@@ -91,6 +91,17 @@ Están en `supermercados.csv`, que se abre con Excel. Lleva una línea por dato,
 
 Guárdalo como CSV con el mismo nombre y súbelo a GitHub. Aquí también se muestra solo lo Confirmado con fuente y fecha.
 
+## Cambiar los orígenes de la lista de la compra
+
+Están en `origenes.csv`, que se abre con Excel. Lleva una línea por artículo de un supermercado: `producto`, `supermercado`, `articulo`, `origen`, `clase`, `detalle`, `estado`, `fuente` y `fecha`.
+
+- **producto** es el tipo, tal como aparece en la aplicación: `Manzanas`, `Salmón`. La lista completa está en `origenes.js`.
+- **supermercado** tiene que llamarse igual que en `supermercados.csv`.
+- **origen** es el país. Si la ficha nombra varios, sepáralos con ` / `.
+- **clase** va vacía si es el país de origen. Pon `zona` si es una zona de pesca, o `elaborado` si solo se sabe dónde se ha elaborado. Esas dos no cuentan como origen en el porcentaje.
+- **estado** es `Confirmado`, o `La empresa no lo publica` si la ficha no dice el origen.
+- **fecha** es el día en que se miró. A los tres meses, la aplicación avisa de que puede haber cambiado.
+
 ## Antes de abrirla al público
 
 1. Revisa las marcas reales de la tabla y abre sus fuentes.
@@ -99,6 +110,7 @@ Guárdalo como CSV con el mismo nombre y súbelo a GitHub. Aquí también se mue
 ## Límites
 
 - Open Food Facts permite 15 consultas de producto por minuto desde cada conexión. Si se superan, la web pide esperar un minuto.
+- Si una marca no está en `marcas.csv`, la web pregunta a Wikidata de qué grupo es y lo enseña como «Sin verificar». Las reglas están en `abierta.js`. Para que salga como «Confirmado», añádela a la tabla con su fuente.
 - Los avisos y las solicitudes te llegan por correo. No se guardan en ninguna lista.
 - El fabricante es un dato de la marca, no de cada producto. La ficha lo advierte.
 

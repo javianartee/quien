@@ -5,10 +5,13 @@ import {
   enlaceWikipedia, leerCodigo, leerCSV, leerRespuestaOFF, nombreVisible,
   buscarSupermercados, leerSupermercados, paisesDe, separarLista,
   nacionalidad, nacimiento, textoNacimiento, fraseDirectivo, lugarSede,
-  esRopa, conFuentePropia, ordenCompradores,
+  esRopa, conFuentePropia, ordenCompradores, empresaDeLaTabla,
 } from "./nucleo.js";
 import { abrirCamara, leerFoto, precargarLector } from "./camara.js";
 import { crearRopa } from "./ropa.js";
+import { crearCompra } from "./compra.js";
+import { leerOrigenes } from "./origenes.js";
+import { paginaWikidata, preguntarGrupo } from "./abierta.js";
 
 const app = document.getElementById("app");
 const anuncio = document.getElementById("anuncio");
@@ -16,6 +19,7 @@ const esIPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(nav
 
 let filas = [];
 let supers = [];
+let origenes = [];
 let tablaDisponible = true;
 let turno = 0;          // cambia con cada pantalla; evita pintar respuestas antiguas
 let alSalir = null;     // apaga la cámara al cambiar de pantalla
@@ -39,6 +43,7 @@ const TRAZOS = {
   pegar: "M9 3h6v4H9zM9 5H6v15h12V5h-3M9 12h6M9 16h4",
   mas: "M12 5v14M5 12h14",
   quitar: "M6 6l12 12M18 6 6 18",
+  lista: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
   fuera: "M9 5H5v14h14v-4M13 5h6v6M19 5l-9 9",
 };
 function icono(nombre) {
@@ -119,8 +124,10 @@ function mostrar() {
   if (actual.c) return verProducto(actual.c);
   if (actual.m) return verMarca(actual.m);
   if (actual.s) return verSupermercado(actual.s);
+  if (actual.w) return verAbierta(actual.w, actual.q);
   ({ escanear: verEscaner, buscar: verBuscador, codigo: verTeclado, info: verInfo, supermercados: verSupermercados, moda: verModa, mensaje: verMensaje,
-    etiqueta: ropa.verEtiqueta, pegar: ropa.verPegar, prenda: () => ropa.verPrenda(actual), fibras: ropa.verFibras, fibra: () => ropa.verFibra(actual) }[actual.v] ?? verInicio)();
+    etiqueta: ropa.verEtiqueta, pegar: ropa.verPegar, prenda: () => ropa.verPrenda(actual), fibras: ropa.verFibras, fibra: () => ropa.verFibra(actual),
+    compra: compra.verLista, mejor: compra.verMejor, comparar: () => compra.verComparar(actual), apuntar: () => compra.verApuntar(actual) }[actual.v] ?? verInicio)();
 }
 
 // ---------- Inicio ----------
@@ -145,7 +152,7 @@ function verInicio() {
     h("main", {},
       h("h1", {}, deRopa ? "¿De qué está hecha?" : config.nombre),
       h("p", {}, deRopa ? "Copia la etiqueta de una prenda o busca su marca."
-        : "Escanea comida, bebida o cosmética y mira a qué empresa pertenece."),
+        : "Mira de qué empresa es cada producto y de dónde viene."),
       !deRopa && avisoSinRed("Puedes buscar marcas. Para escanear productos hace falta conexión.")),
     h("nav", { class: "acciones", "aria-label": "Empezar" },
       h("div", { class: "puertas" }, Object.entries(PUERTAS).map(([z, [texto, ic]]) =>
@@ -159,9 +166,11 @@ function verInicio() {
       ] : [
         boton("Escanear producto", () => ir({ v: "escanear" }), { clase: "principal enorme", ic: "barras" }),
         h("div", { class: "pareja" },
-          boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "claro", ic: "lupa" }),
-          boton("Supermercados", () => ir({ v: "supermercados" }), { clase: "claro", ic: "tienda" })),
-        boton("Escribir código", () => ir({ v: "codigo" }), { clase: "claro bajo", ic: "teclado" }),
+          boton("Lista de la compra", () => ir({ v: "compra" }), { clase: "claro", ic: "lista" }),
+          boton("Buscar marca", () => ir({ v: "buscar" }), { clase: "claro", ic: "lupa" })),
+        h("div", { class: "pareja baja" },
+          boton("Supermercados", () => ir({ v: "supermercados" }), { clase: "claro", ic: "tienda" }),
+          boton("Escribir código", () => ir({ v: "codigo" }), { clase: "claro", ic: "teclado" })),
       ]), deInfo));
 }
 const avisoSinRed = (texto) => navigator.onLine ? null
@@ -319,13 +328,14 @@ function verBuscador() {
     if (!hallados.length) {
       return resultados.replaceChildren(
         h("h2", {}, `Todavía no tenemos «${texto}»`),
-        h("p", {}, "Prueba con otra parte del nombre o pídenos que la investiguemos."),
+        h("p", {}, "Podemos mirar de qué grupo es en Wikidata, una base de datos abierta."),
+        boton("Mirar de qué grupo es", () => ir({ w: texto }), { clase: "principal", ic: "lupa" }),
         boton("Solicitar esta marca", () => ir({ v: "mensaje", tipo: "marca", marca: texto }), { clase: "linea" }));
     }
     const parecidos = hallados.every((x) => x.aproximado);
     resultados.replaceChildren(...[
       bloque, parecidos ? h("h2", {}, "¿Quizá buscas…?") : bloque && h("h2", {}, "Marcas"), lista(hallados),
-      parecidos && boton(`No es ninguna: solicitar «${texto}»`, () => ir({ v: "mensaje", tipo: "marca", marca: texto }), { clase: "linea" }),
+      parecidos && boton(`No es ninguna: mirar de qué grupo es «${texto}»`, () => ir({ w: texto }), { clase: "linea" }),
     ].filter(Boolean));
   };
   pintar("ficha buscador", cabecera(),
@@ -543,7 +553,7 @@ function pintarFicha(fila, origen = null, otras = []) {
       origen && escaneado(origen),
       esEjemplo(fila.marca) && h("p", { class: "ejemplo" }, h("strong", {}, "EJEMPLO."), " Marca y empresa inventadas para probar la web."),
       respuesta([h("span", { class: "marca" }, marca), " ",
-        linea(textoGrupo, `grupo ${grupo.valor ? talla(textoGrupo) : "vacio"}`), " ",
+        linea([grupo.valor && clave(grupo.valor) !== clave(marca) && [h("small", {}, "Pertenece a"), " "], textoGrupo].filter(Boolean).flat(), `grupo ${grupo.valor ? talla(textoGrupo) : "vacio"}`), " ",
         textoSede && lineaSede(textoSede, lugar)],
       [fraseDirectivo(directivo.valor, fila.directivo_cargo, nac.valor, soloEspana ? "En España la dirige" : "La dirige", nace)]),
       origen?.empresa && h("p", { class: "nota" }, "Este producto lleva anotado el nombre de la empresa, no el de la marca."),
@@ -570,14 +580,58 @@ function pintarFicha(fila, origen = null, otras = []) {
       boton("Etiqueta", ropa.empezar, { clase: "secundario", ic: "etiqueta" })) : barraHabitual(origen ? "Escanear otro" : "Escanear"));
 }
 
+// «empresa» es lo que ya teníamos comprobado de ese grupo, si está en la tabla.
+function hojaAbierta(marca, r) {
+  const nombres = r.grupos.map((g) => g.nombre), empresa = nombres.length === 1 ? empresaDeLaTabla(nombres[0], filas) : null;
+  const sede = empresa && dato(empresa, "sede"), jefe = empresa && dato(empresa, "directivo"), lugar = empresa ? lugarSede(empresa) : "";
+  const nac = empresa && nacionalidad(empresa), nace = empresa && nacimiento(empresa), junto = nombres.join(" y ");
+  const fabrica = r.relacion === "P176";
+  return {
+    aviso: h("p", { class: "ejemplo" }, h("strong", {}, "SIN VERIFICAR."), " Lo dice Wikidata, una base de datos que puede editar cualquiera."),
+    titular: respuesta([h("span", { class: "marca" }, marca), " ",
+      linea([h("small", {}, fabrica ? "La fabrica" : "Pertenece a"), " ", junto], `grupo abierto ${talla(junto)}`), " ", sede?.valor && lineaSede(`Sede en ${sede.valor}`, lugar)].filter(Boolean),
+    [empresa && fraseDirectivo(jefe.valor, empresa.directivo_cargo, nac.valor, "La dirige", nace)]),
+    misma: r.marca.descripcion && h("p", {}, "Comprueba que hablamos de la misma marca. Wikidata la describe así: ", h("strong", {}, `«${r.marca.descripcion}»`), "."),
+    datos: [
+      h("div", {}, h("dt", {}, fabrica ? "Fabricante" : "Grupo"), h("dd", {}, h("strong", {}, junto), r.grupos.length === 1 && r.grupos[0].descripcion && h("span", {}, r.grupos[0].descripcion),
+        h("span", { class: "estado sin_verificar" }, "Sin verificar"), fuenteWikidata(r.marca.id))),
+      sede?.valor && filaDato(`Sede de ${junto}`, sede, "", lugar),
+      jefe?.valor && filaDato(`Quién dirige ${junto}`, jefe, "", empresa.directivo_cargo, undefined, { nac, nace }),
+    ],
+  };
+}
+const fuenteWikidata = (id) => h("span", { class: "nota" }, "Fuente: ", enlace("Wikidata", paginaWikidata(id)), ` (licencia CC0). Consultado el ${fechaLarga(hoyISO())}.`);
+const elegirMarca = (r, alElegir) => h("section", {}, h("h2", {}, "Hay varias con ese nombre. ¿Cuál es?"),
+  h("ul", { class: "lista" }, r.posibles.map((x) => h("li", {}, h("button", { type: "button", onclick: () => alElegir(x.id) }, h("strong", {}, x.nombre), h("span", {}, x.descripcion || "Sin descripción en español"))))),
+  h("p", { class: "nota" }, "Lista de Wikidata, una base de datos abierta."));
+
+// Una marca escrita a mano que no está en la tabla.
+async function verAbierta(marca, id) {
+  const mio = turno, pedir = boton("Solicitar esta marca", () => ir({ v: "mensaje", tipo: "marca", marca }), { clase: "linea" });
+  pintar("ficha", cabecera(), h("main", {}, h("h1", { class: "cargando" }, "Mirando de qué grupo es…"), h("p", {}, marca)), barraHabitual("Escanear"));
+  const [r] = await Promise.all([preguntarGrupo(marca, { id }), tablaLista]);
+  if (mio !== turno) return;
+  if (r.tipo === "grupo") {
+    const p = hojaAbierta(id ? r.marca.nombre || marca : marca, r);
+    return pintar("ficha resultado", cabecera(), h("main", {}, p.aviso, p.titular, p.misma, h("dl", { class: "datos" }, p.datos.filter(Boolean)),
+      boton("Pedir que la comprobemos", () => ir({ v: "mensaje", tipo: "marca", marca }), { clase: "linea" })), barraHabitual("Escanear"));
+  }
+  if (r.tipo === "varias") return pintar("ficha", cabecera(), h("main", {}, h("h1", {}, marca), elegirMarca(r, (q) => ir({ w: marca, q })), pedir), barraHabitual("Escanear"));
+  if (r.tipo === "error") return pantalla("No hemos podido mirarlo", ["Wikidata no responde ahora mismo."], boton("Reintentar", () => mostrar(), { clase: "linea" }), pedir);
+  pantalla(`No sabemos de qué grupo es «${marca}»`, [r.marca?.descripcion ? `Wikidata la describe como «${r.marca.descripcion}», pero no dice a qué grupo pertenece.` : "Tampoco lo hemos encontrado en Wikidata.", "Si la solicitas, la investigaremos."], pedir);
+}
+
 function pintarDesconocida(marcas, origen) {
+  const sinDatos = "Todavía no tenemos esta marca", hueco = h("div", { class: "abierta" });
+  const titular = (t) => respuesta([h("span", { class: "marca" }, marcas[0]), " ", linea(t, "grupo vacio")]);
+  const solicitar = (t = "Solicitar esta marca") => boton(t, () => ir({ v: "mensaje", tipo: "marca", marca: marcas[0], codigo: origen.codigo }), { clase: "linea" });
+  const sinSuerte = () => hueco.replaceChildren(titular(sinDatos), h("p", {}, "No sabemos qué empresa está detrás. Si la solicitas, la investigaremos."), solicitar());
+  sinSuerte();
   const parecidas = [...new Map(marcas.flatMap((m) => buscarMarcas(m, filas, 3)).map((x) => [x.fila.marca, x])).values()].slice(0, 3);
   pintar("ficha resultado", cabecera(),
     h("main", {},
       escaneado(origen),
-      respuesta([h("span", { class: "marca" }, marcas[0]), " ", linea("Todavía no tenemos esta marca", "grupo vacio")]),
-      h("p", {}, "No sabemos qué empresa está detrás. Si la solicitas, la investigaremos."),
-      boton("Solicitar esta marca", () => ir({ v: "mensaje", tipo: "marca", marca: marcas[0], codigo: origen.codigo }), { clase: "linea" }),
+      hueco,
       parecidas.length > 0 && h("section", {}, h("h2", {}, "Marcas de nombre parecido"),
         h("p", { class: "nota" }, "Pueden no tener relación con este producto."),
         h("ul", { class: "lista" }, parecidas.map(({ fila }) => h("li", {}, h("button", { type: "button", onclick: () => ir({ m: clave(fila.marca) }) }, h("strong", {}, nombreVisible(fila.marca))))))),
@@ -585,6 +639,26 @@ function pintarDesconocida(marcas, origen) {
       ingredientes(origen),
       fuenteProducto(origen)),
     barraHabitual());
+  if (origen.ejemplo) return;
+  // Se pregunta por la primera marca del envase y, si no hay suerte, por la segunda.
+  const mio = turno;
+  const preguntar = async (id, elegida) => {
+    hueco.replaceChildren(titular("Mirando de qué grupo es…"));
+    let r = { tipo: "nada" }, marca = elegida ?? marcas[0];
+    for (const m of id ? [marca] : marcas.slice(0, 2)) {
+      const x = await preguntarGrupo(m, { base: origen.base, id });
+      if (mio !== turno) return;
+      if (x.tipo === "grupo" || (x.tipo !== "nada" && r.tipo === "nada")) { r = x; marca = m; }
+      if (r.tipo === "grupo") break;
+    }
+    if (r.tipo === "grupo") {
+      const p = hojaAbierta(marca, r);
+      hueco.replaceChildren(...[p.aviso, p.titular, p.misma, h("dl", { class: "datos" }, p.datos.filter(Boolean)), solicitar("Pedir que la comprobemos")].filter(Boolean));
+    } else if (r.tipo === "varias") hueco.replaceChildren(titular(sinDatos), elegirMarca(r, (q) => preguntar(q, marca)), solicitar());
+    else sinSuerte();
+    anuncio.textContent = hueco.querySelector("h1")?.textContent ?? "";
+  };
+  preguntar("");
 }
 
 // ---------- Supermercados ----------
@@ -656,13 +730,15 @@ async function verModa() {
     resultados.replaceChildren(...[
       !hallados.length ? h("h2", {}, `Todavía no tenemos «${texto}»`) : parecidos && h("h2", {}, "¿Quizá buscas…?"),
       hallados.length > 0 && lista(hallados.map((x) => x.fila)),
-      (!hallados.length || parecidos) && boton(parecidos ? `No es ninguna: solicitar «${texto}»` : "Solicitar esta marca", () => ir({ v: "mensaje", tipo: "marca", marca: texto }), { clase: "linea" }),
+      !hallados.length && h("p", {}, "Podemos mirar de qué grupo es en Wikidata, una base de datos abierta."),
+      (!hallados.length || parecidos) && boton(parecidos ? `No es ninguna: mirar de qué grupo es «${texto}»` : "Mirar de qué grupo es", () => ir({ w: texto }), { clase: parecidos ? "linea" : "principal", ic: parecidos ? undefined : "lupa" }),
+      !hallados.length && boton("Solicitar esta marca", () => ir({ v: "mensaje", tipo: "marca", marca: texto }), { clase: "linea" }),
     ].filter(Boolean));
   };
   pintar("ficha moda", cabecera(),
     h("main", {}, h("h1", {}, "Marcas y tiendas de ropa"),
       h("form", { role: "search", onsubmit: (e) => { e.preventDefault(); entrada.blur(); } },
-        h("label", { for: "ropa" }, `Busca entre ${todas.length} marcas`), entrada),
+        h("label", { for: "ropa" }, todas.length > 19 ? `Busca entre más de ${Math.floor((todas.length - 1) / 10) * 10} marcas` : "Busca una marca"), entrada),
       avisoSinRed("Buscas en la última lista guardada."), resultados),
     barra(boton("Escribir la etiqueta", ropa.empezar, { clase: "principal", ic: "etiqueta" })));
   entrada.value = modaTexto;
@@ -818,8 +894,15 @@ function verInfo() {
       h("p", {}, "La ley europea obliga a poner en la etiqueta todas las fibras y sus porcentajes, de mayor a menor. ", enlace("Leer la norma", "https://eur-lex.europa.eu/eli/reg/2011/1007/oj/spa"), "."),
       h("h2", {}, "Las marcas y tiendas de ropa"),
       h("p", {}, "Nadie publica cuántas prendas vende cada marca. Por eso las ordenamos por el número de personas que compran en cada una en España, según los estudios de Worldpanel (Kantar) que ha publicado la prensa. Las que no salen en esos estudios van por orden alfabético, sin puesto."),
+      h("h2", {}, "La lista de la compra"),
+      h("p", {}, "El origen de cada artículo sale de la ficha que el supermercado tiene en internet, con su enlace y la fecha en que se miró. Es una muestra: no están todos los artículos ni todos los supermercados."),
+      h("p", {}, "No contamos como origen la zona de pesca ni el país donde algo se ha cocido o envasado, porque la materia prima puede venir de otro sitio. En productos elaborados, como el jamón o las aceitunas, enseñamos el país de origen que declara la ficha."),
+      h("p", {}, "En la carne, el pescado, la fruta y la verdura frescos, la etiqueta tiene que decir de dónde vienen. En otros alimentos ", enlace("no siempre es obligatorio", "https://maldita.es/alimentacion/20250415/pais-origen-alimentos-obligatorio/"), "."),
+      h("p", {}, "El origen cambia con la temporada, la tienda y el lote. Antes de comprar, mira la etiqueta."),
+      h("h2", {}, "Cuando una marca no está en la lista"),
+      h("p", {}, "Preguntamos a ", enlace("Wikidata", "https://www.wikidata.org"), " de qué grupo es. Es una base de datos abierta, con licencia CC0, que puede editar cualquiera. Por eso lo marcamos como «Sin verificar» y te enseñamos cómo describe la marca, para que veas si es la misma."),
       h("h2", {}, "Tu privacidad"),
-      h("p", {}, "No hay cuentas ni publicidad. La imagen de la cámara se analiza en tu móvil y no se envía. Al buscar un producto, su código se consulta en Open Food Facts y sus bases hermanas. Lo que escribes de tu ropa no sale del móvil.")),
+      h("p", {}, "No hay cuentas ni publicidad. La imagen de la cámara se analiza en tu móvil y no se envía. Al buscar un producto, su código se consulta en Open Food Facts y sus bases hermanas. Si la marca no está en nuestra lista, su nombre se consulta en Wikidata. Lo que escribes de tu ropa y tu lista de la compra no salen del móvil.")),
     barraHabitual("Escanear"));
 }
 
@@ -827,7 +910,19 @@ function verInfo() {
 
 const ropa = crearRopa({ h, icono, boton, enlace, pintar, cabecera, barra, ir, respuesta, linea, fechaLarga });
 
-const cargarTabla = () => Promise.all([cargarMarcas(), cargarSupers()]);
+const compra = crearCompra({ h, icono, boton, enlace, pintar, cabecera, barra, ir, volver, fechaLarga, avisoSinRed,
+  datos: () => ({ supers, origenes, cargados: tablaLista, vigila: () => { const mio = turno; return () => mio === turno; } }) });
+
+const cargarTabla = () => Promise.all([cargarMarcas(), cargarSupers(), cargarOrigenes()]);
+async function cargarOrigenes() {
+  try {
+    const r = await fetch("origenes.csv", { cache: "no-cache" });
+    if (!r.ok) throw new Error(`respuesta ${r.status}`);
+    const { filas: leidas, error } = leerOrigenes(decodificar(await r.arrayBuffer()));
+    if (error) throw new Error(error);
+    origenes = leidas;
+  } catch (e) { console.error("No se ha podido leer origenes.csv.", e.message); }
+}
 async function cargarMarcas() {
   try {
     const r = await fetch("marcas.csv", { cache: "no-cache" });
@@ -855,7 +950,7 @@ const tablaLista = cargarTabla();
 for (const tipo of ["online", "offline"]) {
   addEventListener(tipo, () => {
     anuncio.textContent = tipo === "online" ? "Vuelves a tener conexión." : "Sin conexión.";
-    if (!actual.v && !actual.c && !actual.m && !actual.s) verInicio();
+    if (!actual.v && !actual.c && !actual.m && !actual.s && !actual.w) verInicio();
   });
 }
 actual = Object.fromEntries(new URLSearchParams(location.search));
